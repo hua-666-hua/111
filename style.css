@@ -1,0 +1,427 @@
+/* ============ 《宿舍怪谈》全局样式 ============ */
+/* 暗黑微光风格：深色背景 + 微弱光晕，灰白文字 */
+
+:root {
+  --bg-color: #0b0d10;
+  --bg-glow: rgba(90, 110, 140, 0.08);
+  --text-color: #c9cdd4;
+  --text-dim: #8a8f98;
+  --accent-color: #9fb6c9;
+  --panel-bg: rgba(255, 255, 255, 0.04);
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --sanity-safe: #4caf7d;   /* 理智 >= 60%：绿 */
+  --sanity-mid: #c9a44c;    /* 30% ~ 60%：琥珀 */
+  --sanity-danger: #c94c4c; /* 理智 < 30%：红 */
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  background-color: var(--bg-color);
+  /* 暗黑微光：径向光晕叠加在深色底上 */
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-glow), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 110%, var(--bg-glow), transparent);
+  color: var(--text-color);
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  line-height: 1.8;
+}
+
+.game-container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 24px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ============ 标题 ============ */
+
+.game-title {
+  text-align: center;
+  font-size: 2.2rem;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em; /* 抵消末字间距，保持视觉居中 */
+  color: var(--accent-color);
+  text-shadow: 0 0 12px rgba(159, 182, 201, 0.35);
+}
+
+/* ============ 剧情文本区 ============ */
+
+.text-area {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 24px;
+  min-height: 180px;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.4) inset;
+  cursor: pointer; /* 点击文本区可跳过打字机 */
+  transition: border-color 0.25s;
+}
+
+.text-area:hover {
+  border-color: rgba(159, 182, 201, 0.25);
+}
+
+/* 打字机效果：文本由 game.js 逐字渲染，此处提供光标闪烁 */
+.typewriter {
+  white-space: pre-wrap;
+}
+
+.typewriter::after {
+  content: "▍";
+  color: var(--accent-color);
+  animation: caret-blink 0.8s step-end infinite;
+}
+
+/* 打字完成：隐藏光标 */
+.typewriter.done::after {
+  content: "";
+}
+
+/* ============ 二周目隐藏线索 ============ */
+
+.hidden-clue {
+  margin-top: 16px;
+  padding: 10px 14px;
+  font-style: italic;
+  color: var(--accent-color);
+  background: rgba(159, 182, 201, 0.06);
+  border-left: 2px solid var(--accent-color);
+  border-radius: 0 6px 6px 0;
+  animation: clue-fade-in 1.2s ease;
+}
+
+@keyframes clue-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes caret-blink {
+  50% { opacity: 0; }
+}
+
+/* ============ 结局横幅 ============ */
+
+.ending-banner {
+  text-align: center;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  letter-spacing: 0.2em;
+}
+
+.ending-good {
+  color: var(--sanity-safe);
+  border-color: rgba(76, 175, 125, 0.4);
+  text-shadow: 0 0 10px rgba(76, 175, 125, 0.4);
+}
+
+.ending-neutral {
+  color: var(--sanity-mid);
+  border-color: rgba(201, 164, 76, 0.4);
+  text-shadow: 0 0 10px rgba(201, 164, 76, 0.4);
+}
+
+.ending-bad {
+  color: var(--sanity-danger);
+  border-color: rgba(201, 76, 76, 0.4);
+  text-shadow: 0 0 10px rgba(201, 76, 76, 0.4);
+}
+
+/* ============ 顶部控制组（音效开关 / 结局图鉴） ============ */
+
+.game-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-controls {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 8px;
+}
+
+.header-btn {
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: var(--text-dim);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.25s, border-color 0.25s, box-shadow 0.25s;
+}
+
+.header-btn:hover {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  box-shadow: 0 0 12px rgba(159, 182, 201, 0.2);
+}
+
+/* 音效开启状态 */
+.header-btn.active {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  box-shadow: 0 0 12px rgba(159, 182, 201, 0.2);
+}
+
+/* ============ 弹窗（遮罩 + 淡入淡出） ============ */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 5, 7, 0.72); /* 半透明暗色遮罩 */
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.modal-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.modal-box {
+  width: min(460px, calc(100vw - 48px));
+  background: #14171c;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 24px 26px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  transform: translateY(0);
+  transition: transform 0.3s ease;
+}
+
+.modal-overlay.hidden .modal-box {
+  transform: translateY(14px);
+}
+
+.modal-title {
+  font-size: 1.1rem;
+  font-weight: normal;
+  letter-spacing: 0.2em;
+  color: var(--accent-color);
+  margin-bottom: 14px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.modal-btn {
+  padding: 9px 18px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  color: var(--text-color);
+  background: rgba(159, 182, 201, 0.1);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.25s, border-color 0.25s;
+}
+
+.modal-btn:hover:not(:disabled) {
+  background: rgba(159, 182, 201, 0.2);
+  border-color: var(--accent-color);
+}
+
+.modal-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.modal-btn-dim {
+  color: var(--text-dim);
+  background: transparent;
+}
+
+/* ============ 解谜弹窗 ============ */
+
+.puzzle-question {
+  color: var(--text-color);
+  margin-bottom: 12px;
+}
+
+.puzzle-input {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--text-color);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.puzzle-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 10px rgba(159, 182, 201, 0.15);
+}
+
+.puzzle-message {
+  min-height: 1.5em;
+  margin-top: 8px;
+  font-size: 0.9rem;
+  color: var(--sanity-danger);
+}
+
+/* ============ 结局图鉴弹窗 ============ */
+
+.gallery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gallery-item {
+  padding: 12px 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.gallery-name {
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+}
+
+.gallery-name.unlocked {
+  text-shadow: 0 0 8px rgba(159, 182, 201, 0.25);
+}
+
+.gallery-desc {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+
+/* ============ 选项按钮区 ============ */
+
+.choices-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.choices-area button {
+  padding: 14px 20px;
+  font-size: 1rem;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-color);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.25s, border-color 0.25s, transform 0.15s, box-shadow 0.25s;
+}
+
+/* 悬浮反馈 */
+.choices-area button:hover {
+  background: rgba(159, 182, 201, 0.12);
+  border-color: var(--accent-color);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(159, 182, 201, 0.15);
+}
+
+.choices-area button:active {
+  transform: translateY(0);
+}
+
+/* ============ 理智值进度条 ============ */
+
+.sanity-section {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sanity-label {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.sanity-bar {
+  flex: 1;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.sanity-fill {
+  height: 100%;
+  width: 100%; /* 实际宽度由 JS 依据理智值设置 */
+  border-radius: 999px;
+  background: var(--sanity-mid);
+  transition: width 0.6s ease, background 0.4s ease;
+}
+
+/* 理智 60% 以上：绿 */
+.sanity-fill.sanity-safe {
+  background: var(--sanity-safe);
+  box-shadow: 0 0 8px rgba(76, 175, 125, 0.5);
+}
+
+/* 理智低于 30%：红 */
+.sanity-fill.sanity-danger {
+  background: var(--sanity-danger);
+  box-shadow: 0 0 8px rgba(201, 76, 76, 0.5);
+}
+
+/* ============ 线索展示区 ============ */
+
+.clue-panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 18px 24px;
+}
+
+.clue-title {
+  font-size: 1rem;
+  font-weight: normal;
+  color: var(--text-dim);
+  letter-spacing: 0.2em;
+  margin-bottom: 10px;
+}
+
+.clue-list {
+  list-style: none;
+}
+
+.clue-list li {
+  padding: 4px 0;
+  color: var(--text-color);
+}
+
+.clue-list li::before {
+  content: "◆";
+  margin-right: 8px;
+  font-size: 0.7em;
+  color: var(--accent-color);
+}
