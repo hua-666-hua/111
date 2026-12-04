@@ -7,6 +7,7 @@ const gameState = {
   currentNode: 'START',
   sanity: CONFIG.INITIAL_SANITY,
   clues: []
+  
 };
 
 // ============ 持久化 ============
