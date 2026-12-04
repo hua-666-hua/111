@@ -2,7 +2,7 @@
 /* 暗黑微光风格：深色背景 + 微弱光晕，灰白文字 */
 
 :root {
-  --bg-color: #0b0d10;
+  --bg-color: #0066ff;
   --bg-glow: rgba(90, 110, 140, 0.08);
   --text-color: #c9cdd4;
   --text-dim: #8a8f98;
