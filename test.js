@@ -859,6 +859,17 @@ test('多结局同结算：主结局按优先级命中，同时达成列表列�
   assert.ok(text.indexOf('✔ 人生赢家') >= 0, '主结局也在成就清单中');
 });
 
+test('兜底结局收集：平凡之路（无 cond）也应进入结局图鉴', function () {
+  delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  startNextSemester(); // 平凡之路：judgeEnding 兜底命中
+  assert.strictEqual(gameState.endingId, 'END_ORDINARY');
+  const unlocked = getUnlockedEndings();
+  assert.ok(unlocked.indexOf('平凡之路') >= 0, '平凡之路必须可被图鉴收集');
+});
+
 test('结局图鉴：达成结局去重收集持久化，损坏数据回退空图鉴', function () {
   delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
   startGame();

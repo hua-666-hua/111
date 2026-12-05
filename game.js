@@ -989,6 +989,8 @@ function showEnding(endingId) {
     const c = (gameState.gender === 'female' && e.condFemale) ? e.condFemale : e.cond;
     if (c && checkCond(c).ok) achieved.push(e.name);
   });
+  // 兜底结局（平凡之路）无 cond：没有任何条件结局满足时，主结局本身计入收集
+  if (achieved.length === 0) achieved.push(ending.name);
   const achievementLine = (achieved.length > 1)
     ? '\n\n———— 结局成就 ————\n这一局你还同时达成了：\n' + achieved.map(function (n) { return '✔ ' + n; }).join('\n')
     : '';
