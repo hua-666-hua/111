@@ -504,7 +504,7 @@ test('结局视角化：三个点名结局提供 condFemale / textFemale，默�
   assert.strictEqual(slow.cond.npc.lin, 65);
 });
 
-test('行动好感来源：恋爱→对象+6、社交→室友+3、学习→王教授+2', function () {
+test('行动好感来源：恋爱→对象+6、社交→室友+3、学习→王教授+1', function () {
   startGame();
   gameState.stage = 'playing';
   gameState.actionPoints = 3;
@@ -518,7 +518,7 @@ test('行动好感来源：恋爱→对象+6、社交→室友+3、学习→王�
   assert.strictEqual(gameState.npc.chen, 25 + 3);
   assert.strictEqual(gameState.npc.zhou, 20 + 3);
   handleAction(ACTIONS.find(function (a) { return a.id === 'study'; }));
-  assert.strictEqual(gameState.npc.wang, 2);
+  assert.strictEqual(gameState.npc.wang, 1);
 });
 
 test('女生视角：社交行动好感加给女室友三人，男生阵营不动', function () {
@@ -556,6 +556,8 @@ test('结局门槛可达性：好感类结局下调后处于理论好感上限�
   assert.strictEqual(findEnding('END_DOUBLE_STAR').cond.npc.gu, 40);
   assert.strictEqual(findEnding('END_DOUBLE_STAR').cond.npc.wang, 45);
   assert.strictEqual(findEnding('END_PHD').cond.npc.wang, 60);
+  assert.strictEqual(findEnding('END_PHD').cond.attrs.social, 40, '直博需社交门槛');
+  assert.strictEqual(ACTIONS.find(function (a) { return a.id === 'study'; }).npc.wang, 1, '学习行动导师好感收益应收紧');
 });
 
 test('恋爱场景与好感条件组合：纸条选项需心情>50', function () {
@@ -808,8 +810,11 @@ test('关键结局逐个命中（顺序：特定优先，兜底平凡之路）',
 
   gameState.npc.li = 20; gameState.npc.chen = 25; gameState.npc.zhou = 20;
   gameState.flags = [];
-  gameState.npc.wang = 85; gameState.study = 92;
-  expect('END_PHD'); // 直博之路（先于学术大佬）
+  gameState.npc.wang = 85; gameState.study = 92; gameState.social = 50;
+  expect('END_PHD'); // 直博之路（先于学术大佬；社交达标）
+
+  gameState.social = 35; // 低于直博门槛40、高于孤独学霸线30：死读书落回学术大佬
+  expect('END_ACADEMIC');
 
   gameState.npc.wang = 0;
   gameState.study = 87; gameState.social = 75; gameState.love = 70; gameState.money = 6000;

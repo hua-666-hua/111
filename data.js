@@ -104,7 +104,7 @@ const FLAG_LABELS = {
 // ============ 基础行动（每学期 3 行动点；单次收益适中，属性成长需要长期规划） ============
 
 const ACTIONS = [
-  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题，顺带去答疑', effects: { study: 7 }, npc: { wang: 2 } },
+  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题，顺带去答疑', effects: { study: 7 }, npc: { wang: 1 } },
   { id: 'social', label: '社交', desc: '和室友约饭、组局开黑', effects: { social: 7, roommatesNpc: 3 } },
   { id: 'health', label: '锻炼', desc: '操场夜跑五公里', effects: { health: 7 } },
   { id: 'money',  label: '兼职', desc: '去奶茶店打一份时薪工', effects: { money: 500 } },
@@ -853,7 +853,7 @@ const ENDINGS = [
     text: '散伙饭上，你们四个喝到凌晨。毕业照里，你们把学士帽抛得最高。合租的合同已经签好了——谁说毕业就是散场？你们只是换个地方继续开黑。' },
 
   { id: 'END_PHD', name: '直博之路',
-    cond: { npc: { wang: 60 }, attrs: { study: 90 } },
+    cond: { npc: { wang: 60 }, attrs: { study: 90, social: 40 } },
     text: '王教授亲自把直博材料递到你手上："我这扇门，一直为你开着。"实验室的灯，将为你亮到很晚。板凳甘坐十年冷，未来可期。' },
 
   { id: 'END_WINNER', name: '人生赢家',
