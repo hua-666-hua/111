@@ -17,13 +17,13 @@ const CONFIG = {
   RANDOM_STORY_CHANCE: 0.35,     // 每学期行动阶段开始触发"随机事件"（带选项）的概率
 
   // 六维属性：学业/社交/健康/心情为彩色进度条展示；金钱/恋爱值为图标+数字芯片展示
-  // （金钱允许为负以支持负债结局）
+  // （金钱允许为负以支持负债结局；初始值刻意偏低，属性需要四年经营而非躺赢）
   ATTRS: [
-    { key: 'study',  label: '学业',   icon: '📚', initial: 50,   min: 0,    max: 100,   display: 'bar' },
-    { key: 'social', label: '社交',   icon: '🎉', initial: 30,   min: 0,    max: 100,   display: 'bar' },
-    { key: 'health', label: '健康',   icon: '💪', initial: 80,   min: 0,    max: 100,   display: 'bar' },
-    { key: 'money',  label: '金钱',   icon: '💰', initial: 2000, min: -5000, max: 10000, display: 'chip' },
-    { key: 'mood',   label: '心情',   icon: '🌤', initial: 60,   min: 0,    max: 100,   display: 'bar' },
+    { key: 'study',  label: '学业',   icon: '📚', initial: 40,   min: 0,    max: 100,   display: 'bar' },
+    { key: 'social', label: '社交',   icon: '🎉', initial: 20,   min: 0,    max: 100,   display: 'bar' },
+    { key: 'health', label: '健康',   icon: '💪', initial: 70,   min: 0,    max: 100,   display: 'bar' },
+    { key: 'money',  label: '金钱',   icon: '💰', initial: 1500, min: -5000, max: 10000, display: 'chip' },
+    { key: 'mood',   label: '心情',   icon: '🌤', initial: 50,   min: 0,    max: 100,   display: 'bar' },
     { key: 'love',   label: '恋爱值', icon: '💗', initial: 0,    min: 0,    max: 100,   display: 'chip' }
   ],
   ATTR_LOW_THRESHOLD: 30, // 属性百分比低于此值时进度条变红

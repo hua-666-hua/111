@@ -196,11 +196,11 @@ console.log('\n[初始状态与数据完整性]：');
 
 test('gameState 含六属性 + 9个NPC好感 + 创业值/flag/恋爱线，初始值正确', function () {
   startGame();
-  assert.strictEqual(gameState.study, 50);
-  assert.strictEqual(gameState.social, 30);
-  assert.strictEqual(gameState.health, 80);
-  assert.strictEqual(gameState.money, 2000);
-  assert.strictEqual(gameState.mood, 60);
+  assert.strictEqual(gameState.study, 40);
+  assert.strictEqual(gameState.social, 20);
+  assert.strictEqual(gameState.health, 70);
+  assert.strictEqual(gameState.money, 1500);
+  assert.strictEqual(gameState.mood, 50);
   assert.strictEqual(gameState.love, 0);
   Object.keys(NPCS).forEach(function (key) {
     assert.strictEqual(gameState.npc[key], NPCS[key].initial, NPCS[key].name + ' 初始好感不符');
@@ -236,8 +236,8 @@ test('剧情库完整性：序章3事件；1~8学期事件齐全；支线相遇�
       });
     });
   }
-  // 支线相遇池：E2_LOVE 的三个 goto 目标 + 大三目标重审 E5_GOAL_CHANGE，均可被索引
-  assert.ok(Array.isArray(STORY_EVENTS.side) && STORY_EVENTS.side.length === 4);
+  // 支线池：三条恋爱相遇线 + 三个表白抉择 + 大三目标重审，均可被索引
+  assert.ok(Array.isArray(STORY_EVENTS.side) && STORY_EVENTS.side.length === 7);
   STORY_EVENTS.side.forEach(function (event) {
     assert.ok(findStoryEvent(event.id), event.id + ' 支线可被索引');
   });
@@ -353,8 +353,8 @@ test('出身选择：记录 tag 并结算效果（农村 → 吃苦耐劳 flag�
   const origin = findStoryEvent('PROLOGUE_ORIGIN');
   handleStoryChoice(origin.choices[2]); // 农村
   assert.strictEqual(gameState.tags[0], '农村');
-  assert.strictEqual(gameState.money, 2000 - 500);
-  assert.strictEqual(gameState.health, 80 + 10);
+  assert.strictEqual(gameState.money, 1500 - 500);
+  assert.strictEqual(gameState.health, 70 + 10);
   assert.ok(gameState.flags.indexOf('FLAG_HARDWORK') >= 0);
 });
 
@@ -378,17 +378,17 @@ test('条件选项在逻辑层同样不可绕过（家教需学业>60）', funct
   const tutor = parttime.choices[2];
   gameState.study = 50;
   handleStoryChoice(tutor);
-  assert.strictEqual(gameState.money, 2000); // 未满足条件，无效果
+  assert.strictEqual(gameState.money, 1500); // 未满足条件，无效果
   gameState.study = 70;
   handleStoryChoice(tutor);
-  assert.strictEqual(gameState.money, 2000 + 1500);
+  assert.strictEqual(gameState.money, 1500 + 1500);
 });
 
 // ============ 四、恋爱线 ============
 
 console.log('\n[恋爱线]：');
 
-test('恋爱线：E2_LOVE 枢纽自选相遇对象（goto 支线）；选择后 dating/loveTarget 生效', function () {
+test('恋爱线：相遇只铺垫好感不直接在一起，紧接表白事件抉择后才确定关系', function () {
   startGame();
   gameState.storyQueue = ['E2_LOVE'];
   gameState.stage = 'story';
@@ -397,16 +397,32 @@ test('恋爱线：E2_LOVE 枢纽自选相遇对象（goto 支线）；选择后 
   handleStoryChoice(hub.choices[0]); // 去街舞社 → 支线入队
   assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_SU');
   const su = resolveEvent(findStoryEvent('E2_LOVE_SU'));
-  handleStoryChoice(su.choices[0]); // 一起搬并留下排练
+  handleStoryChoice(su.choices[0]); // 一起搬并留下排练 → 表白事件紧接入队
+  assert.strictEqual(gameState.storyQueue[0], 'E2_CONFESS_STREET');
+  assert.strictEqual(gameState.dating, false, '相遇互动阶段不应直接确定恋爱');
+  const confess = resolveEvent(findStoryEvent('E2_CONFESS_STREET'));
+  assert.ok(confess.text.indexOf('替她说出来') >= 0, '表白事件应交代感情铺垫');
+  handleStoryChoice(confess.choices[0]); // 鼓起勇气表白
   assert.strictEqual(gameState.dating, true);
   assert.strictEqual(gameState.loveTarget, 'su');
-  assert.strictEqual(gameState.npc.su, 20 + 15);
+  assert.strictEqual(gameState.npc.su, 20 + 15 + 10);
   // 恋爱行动解锁
   const loveAction = ACTIONS.find(function (a) { return a.id === 'love'; });
   assert.strictEqual(checkCond(loveAction.requires).ok, true);
+
+  // 不表白分支：可以保持单身
+  startGame();
+  gameState.storyQueue = ['E2_LOVE'];
+  gameState.stage = 'story';
+  const hub2 = resolveEvent(findStoryEvent('E2_LOVE'));
+  handleStoryChoice(hub2.choices[0]);
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_LOVE_SU')).choices[0]);
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_CONFESS_STREET')).choices[1]); // 收进心底
+  assert.strictEqual(gameState.dating, false, '不表白应保持单身');
+  assert.strictEqual(gameState.npc.su, 20 + 15 + 5, '做朋友也有好感积累');
 });
 
-test('恋爱线不受社团 flag 限制：未加社团也能选择顾言或林晚', function () {
+test('恋爱线不受社团 flag 限制：未加社团也能选择顾言或林晚（经表白事件确定关系）', function () {
   startGame();
   gameState.storyQueue = ['E2_LOVE'];
   gameState.stage = 'story';
@@ -414,6 +430,8 @@ test('恋爱线不受社团 flag 限制：未加社团也能选择顾言或林�
   handleStoryChoice(hub.choices[1]); // 小组作业 → 顾言
   assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_GU');
   handleStoryChoice(resolveEvent(findStoryEvent('E2_LOVE_GU')).choices[0]);
+  assert.strictEqual(gameState.storyQueue[0], 'E2_CONFESS_PROJECT');
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_CONFESS_PROJECT')).choices[0]); // 答应他
   assert.strictEqual(gameState.dating, true);
   assert.strictEqual(gameState.loveTarget, 'gu');
 });
@@ -441,7 +459,7 @@ test('女生视角：E1_DORM 切换为女室友阵容，好感结算到 lin/su/g
   assert.strictEqual(gameState.npc.li, 20); // 男生长阵容不参与室友事件
 });
 
-test('女生视角：恋爱枢纽文本与支线对象切换为三位男生（setDating 指向 li/chen/zhou）', function () {
+test('女生视角：恋爱枢纽文本与支线对象切换为三位男生（表白对象 li/chen/zhou）', function () {
   startGame();
   gameState.gender = 'female';
   gameState.storyQueue = ['E2_LOVE'];
@@ -451,10 +469,12 @@ test('女生视角：恋爱枢纽文本与支线对象切换为三位男生（se
   handleStoryChoice(hub.choices[0]); // 街舞社 → 陈嘉树
   assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_SU');
   handleStoryChoice(resolveEvent(findStoryEvent('E2_LOVE_SU')).choices[0]);
+  assert.strictEqual(gameState.storyQueue[0], 'E2_CONFESS_STREET');
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_CONFESS_STREET')).choices[0]); // 接受表白
   assert.strictEqual(gameState.dating, true);
   assert.strictEqual(gameState.loveTarget, 'chen');
 
-  // 图书馆支线应为李知远
+  // 图书馆支线应为李知远（纸条互动 → 表白 → 接受）
   startGame();
   gameState.gender = 'female';
   gameState.storyQueue = ['E2_LOVE_LIN'];
@@ -462,6 +482,8 @@ test('女生视角：恋爱枢纽文本与支线对象切换为三位男生（se
   const linScene = resolveEvent(findStoryEvent('E2_LOVE_LIN'));
   assert.ok(linScene.text.indexOf('李知远') >= 0);
   handleStoryChoice(linScene.choices[1]); // 纸条
+  assert.strictEqual(gameState.storyQueue[0], 'E2_CONFESS_LIBRARY');
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_CONFESS_LIBRARY')).choices[0]); // 接受
   assert.strictEqual(gameState.loveTarget, 'li');
   assert.strictEqual(gameState.flags.indexOf('FLAG_TEXT_FRIEND') >= 0, true);
 });
@@ -479,7 +501,7 @@ test('结局视角化：三个点名结局提供 condFemale / textFemale，默�
   assert.strictEqual(slow.cond.npc.lin, 65);
 });
 
-test('行动好感来源：恋爱→对象+8、社交→室友+4、学习→王教授+2', function () {
+test('行动好感来源：恋爱→对象+6、社交→室友+3、学习→王教授+2', function () {
   startGame();
   gameState.stage = 'playing';
   gameState.actionPoints = 3;
@@ -487,11 +509,11 @@ test('行动好感来源：恋爱→对象+8、社交→室友+4、学习→王�
   gameState.dating = true;
   gameState.loveTarget = 'lin';
   handleAction(ACTIONS.find(function (a) { return a.id === 'love'; }));
-  assert.strictEqual(gameState.npc.lin, 15 + 8);
+  assert.strictEqual(gameState.npc.lin, 15 + 6);
   handleAction(ACTIONS.find(function (a) { return a.id === 'social'; }));
-  assert.strictEqual(gameState.npc.li, 20 + 4);
-  assert.strictEqual(gameState.npc.chen, 25 + 4);
-  assert.strictEqual(gameState.npc.zhou, 20 + 4);
+  assert.strictEqual(gameState.npc.li, 20 + 3);
+  assert.strictEqual(gameState.npc.chen, 25 + 3);
+  assert.strictEqual(gameState.npc.zhou, 20 + 3);
   handleAction(ACTIONS.find(function (a) { return a.id === 'study'; }));
   assert.strictEqual(gameState.npc.wang, 2);
 });
@@ -502,9 +524,9 @@ test('女生视角：社交行动好感加给女室友三人，男生阵营不�
   gameState.actionPoints = 1;
   gameState.gender = 'female';
   handleAction(ACTIONS.find(function (a) { return a.id === 'social'; }));
-  assert.strictEqual(gameState.npc.lin, 15 + 4);
-  assert.strictEqual(gameState.npc.su, 20 + 4);
-  assert.strictEqual(gameState.npc.gu, 15 + 4);
+  assert.strictEqual(gameState.npc.lin, 15 + 3);
+  assert.strictEqual(gameState.npc.su, 20 + 3);
+  assert.strictEqual(gameState.npc.gu, 15 + 3);
   assert.strictEqual(gameState.npc.li, 20);
 });
 
@@ -571,16 +593,16 @@ test('outcomes：四六级裸考按概率通过/挂掉', function () {
   const gambit = cet.choices[1];
   randomQueue.push(0.2); // < 0.4 通过
   handleStoryChoice(gambit);
-  assert.strictEqual(gameState.study, 55);
-  assert.strictEqual(gameState.mood, 70);
+  assert.strictEqual(gameState.study, 45);
+  assert.strictEqual(gameState.mood, 60);
   assert.ok(gameState.lastResultText.indexOf('过了') >= 0);
 
   gameState.storyQueue = ['E3_CET'];
   gameState.stage = 'story';
   randomQueue.push(0.9); // ≥ 0.4 挂掉
   handleStoryChoice(cet.choices[1]);
-  assert.strictEqual(gameState.study, 50);
-  assert.strictEqual(gameState.mood, 60);
+  assert.strictEqual(gameState.study, 40);
+  assert.strictEqual(gameState.mood, 50);
   assert.ok(gameState.lastResultText.indexOf('差3分') >= 0);
 });
 
@@ -592,11 +614,11 @@ test('创业事件：条件选项 + 创业值结算 + 校园传说flag', functio
   const partner = startup.choices[3]; // 拉陈嘉树合伙，需 chen>50
   gameState.npc.chen = 30;
   handleStoryChoice(partner);
-  assert.strictEqual(gameState.money, 2000); // 条件未满足
+  assert.strictEqual(gameState.money, 1500); // 条件未满足
   gameState.npc.chen = 60;
   randomQueue.push(0.1); // 0.7 成功档
   handleStoryChoice(partner);
-  assert.strictEqual(gameState.money, 2000 - 500 + 1200);
+  assert.strictEqual(gameState.money, 1500 - 500 + 1200);
   assert.ok(gameState.flags.indexOf('FLAG_CAMPUS_LEGEND') >= 0);
 });
 
@@ -608,10 +630,10 @@ test('拉赵启明入伙（听王教授劝退需导师好感>50）', function ()
   const persuade = startup.choices[4];
   gameState.npc.wang = 20;
   handleStoryChoice(persuade);
-  assert.strictEqual(gameState.study, 50); // 未满足
+  assert.strictEqual(gameState.study, 40); // 未满足
   gameState.npc.wang = 60;
   handleStoryChoice(persuade);
-  assert.strictEqual(gameState.study, 60);
+  assert.strictEqual(gameState.study, 50);
 });
 
 // ============ 六、随机事件与行动阶段 ============
@@ -641,11 +663,11 @@ test('突发事件自动结算（生病）：触发、池内抽取、效果立�
   randomQueue.push(0.9, 0.1, 0.0);
   beginActionPhase();
   assert.strictEqual(gameState.health, 50 - 15);
-  assert.strictEqual(gameState.money, 2000 - 300);
+  assert.strictEqual(gameState.money, 1500 - 300);
   assert.ok(gameState.currentEventText.indexOf('感冒') >= 0);
 });
 
-test('行动：学习 +10 扣行动点；行动点耗尽触发结算弹窗', function () {
+test('行动：学习 +7 扣行动点；行动点耗尽触发结算弹窗', function () {
   fastForwardToActions();
   const study = ACTIONS.find(function (a) { return a.id === 'study'; });
   handleAction(study);
@@ -1072,7 +1094,7 @@ test('人格画像与重开：showProfile 按组合生成标签；restartGame �
   assert.strictEqual(gameState.goal, null);
   assert.strictEqual(gameState.name, CONFIG.DEFAULT_PLAYER_NAME, '重开应重置名字');
   assert.strictEqual(gameState.traits.waiXiang, 0);
-  assert.strictEqual(gameState.study, 50);
+  assert.strictEqual(gameState.study, 40);
   assert.strictEqual(localStorageStub.getItem(CONFIG.STORAGE_KEY), null, '重开应清空存档');
 });
 
@@ -1194,7 +1216,7 @@ test('行动按钮效果文案不再暴露内部好感键', function () {
   assert.ok(found, '社交行动存在');
   const text = effectText(found.effects);
   assert.ok(text.indexOf('roommatesNpc') < 0, '不应显示 roommatesNpc 内部键');
-  assert.ok(text.indexOf('社交 +10') >= 0, '应保留可见属性效果');
+  assert.ok(text.indexOf('社交 +7') >= 0, '应保留可见属性效果');
 });
 
 test('属性面板：游戏全程隐藏，仅结局阶段公布显示', function () {

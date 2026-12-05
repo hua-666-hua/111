@@ -101,16 +101,16 @@ const FLAG_LABELS = {
   FLAG_PATH_LIE: '躺平路'
 };
 
-// ============ 基础行动（每学期 3 行动点） ============
+// ============ 基础行动（每学期 3 行动点；单次收益适中，属性成长需要长期规划） ============
 
 const ACTIONS = [
-  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题，顺带去答疑', effects: { study: 10 }, npc: { wang: 2 } },
-  { id: 'social', label: '社交', desc: '和室友约饭、组局开黑', effects: { social: 10, roommatesNpc: 4 } },
-  { id: 'health', label: '锻炼', desc: '操场夜跑五公里', effects: { health: 10 } },
+  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题，顺带去答疑', effects: { study: 7 }, npc: { wang: 2 } },
+  { id: 'social', label: '社交', desc: '和室友约饭、组局开黑', effects: { social: 7, roommatesNpc: 3 } },
+  { id: 'health', label: '锻炼', desc: '操场夜跑五公里', effects: { health: 7 } },
   { id: 'money',  label: '兼职', desc: '去奶茶店打一份时薪工', effects: { money: 500 } },
-  { id: 'love',   label: '恋爱', desc: '和TA度过一个下午', effects: { love: 10, loveNpc: 8 },
+  { id: 'love',   label: '恋爱', desc: '和TA度过一个下午', effects: { love: 7, loveNpc: 6 },
     requires: { dating: true } },
-  { id: 'mood',   label: '休息', desc: '躺在床上刷剧充电', effects: { mood: 10 } }
+  { id: 'mood',   label: '休息', desc: '躺在床上刷剧充电', effects: { mood: 7 } }
 ];
 
 // ============ 序章（出身 → 专业） ============
@@ -534,17 +534,39 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '街舞社排练结束，陈嘉树把水递给你，笑得一脸灿烂："新来的？帮个忙搬下音箱，管饭！"',
           choices: [
-            { label: '一起搬并留下排练', traits: { waiXiang: 2 }, effects: { health: 5, social: 10, love: 10 }, npc: { chen: 15 }, setDating: 'chen' },
-            { label: '帮忙但婉拒加入', traits: { liZhi: 2 }, effects: { social: 5 }, npc: { chen: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'chen' },
+            { label: '一起搬并留下排练', traits: { waiXiang: 2 }, effects: { health: 5, social: 10, love: 10 }, npc: { chen: 15 }, goto: 'E2_CONFESS_STREET' },
+            { label: '帮忙但婉拒加入', traits: { liZhi: 2 }, effects: { social: 5 }, npc: { chen: 10 }, flag: 'FLAG_BOUNDARY', goto: 'E2_CONFESS_STREET' },
             { label: '找借口离开', traits: { neiXiang: 2 }, npc: { chen: -5 }, closeDating: true }
           ]
         },
         { req: {},
           text: '街舞社排练结束，苏晴把水递给你："新来的？帮个忙搬下音箱。"',
           choices: [
-            { label: '一起搬并留下排练', traits: { waiXiang: 2 }, effects: { health: 5, social: 10, love: 10 }, npc: { su: 15 }, setDating: 'su' },
-            { label: '帮忙但婉拒加入', traits: { liZhi: 2 }, effects: { social: 5 }, npc: { su: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'su' },
+            { label: '一起搬并留下排练', traits: { waiXiang: 2 }, effects: { health: 5, social: 10, love: 10 }, npc: { su: 15 }, goto: 'E2_CONFESS_STREET' },
+            { label: '帮忙但婉拒加入', traits: { liZhi: 2 }, effects: { social: 5 }, npc: { su: 10 }, flag: 'FLAG_BOUNDARY', goto: 'E2_CONFESS_STREET' },
             { label: '找借口离开', traits: { neiXiang: 2 }, npc: { su: -5 }, closeDating: true }
+          ]
+        }
+      ]
+    },
+    { id: 'E2_CONFESS_STREET',
+      variants: [
+        { req: { gender: 'female' },
+          text: '排练结束后，陈嘉树以"感谢帮忙"为由请你在校门口吃了顿麻辣烫。一个月下来你成了排练厅常客，他每次都给你留最顺手的音箱位。今天散场，他挠着头："那个……下周五，只请你可以吗？"——他在约你，也是在等你一个答案。',
+          choices: [
+            { label: '接受他的表白', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { chen: 10 }, setDating: 'chen',
+              resultText: '陈嘉树笑得眼睛都弯了。从这天起，排练厅的音箱位旁边，多了一个专属于你的位置。' },
+            { label: '委婉拒绝："我们先做朋友吧"', traits: { liZhi: 2 }, effects: { mood: 5 }, npc: { chen: 3 },
+              resultText: '他愣了两秒，很快又笑开："行！朋友也不错。"你们的关系没有变味，只是多了一点微妙的默契。' }
+          ]
+        },
+        { req: {},
+          text: '一个多月过去，你成了排练厅常客。苏晴每次都把最顺手的音箱位留给你，散场后总"顺路"陪你走到宿舍楼下。今晚她刚说完再见又折回来："其实有个事……"话卡在喉咙里，耳朵红透了。你可以替她说出来。',
+          choices: [
+            { label: '鼓起勇气，先表白', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { su: 10 }, setDating: 'su',
+              resultText: '"我还以为你永远说不出口呢！"苏晴笑着捶了你一拳。从这天起，"顺路"变成了名副其实的两个人。' },
+            { label: '把心动收进心底，先做朋友', traits: { neiXiang: 2 }, effects: { mood: 5 }, npc: { su: 5 },
+              resultText: '你没接那个话头。苏晴眨眨眼，也没有再提。有些故事停在朋友的位置上，也不错。' }
           ]
         }
       ]
@@ -554,17 +576,39 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '小组作业分组，周子航转着笔打量你："组队吗？你写文献综述，我负责汇报演讲——顺便请全组喝奶茶。"',
           choices: [
-            { label: '答应组队并按时交付', traits: { guiHua: 2 }, effects: { study: 10, love: 10 }, npc: { zhou: 10 }, setDating: 'zhou' },
-            { label: '讨价还价：奶茶加双份', traits: { liZhi: 2 }, effects: { study: 5, social: 5 }, npc: { zhou: 15 }, setDating: 'zhou' },
+            { label: '答应组队并按时交付', traits: { guiHua: 2 }, effects: { study: 10, love: 10 }, npc: { zhou: 10 }, goto: 'E2_CONFESS_PROJECT' },
+            { label: '讨价还价：奶茶加双份', traits: { liZhi: 2 }, effects: { study: 5, social: 5 }, npc: { zhou: 15 }, goto: 'E2_CONFESS_PROJECT' },
             { label: '婉拒，自己单干', traits: { neiXiang: 2 }, effects: { study: -5 }, npc: { zhou: -10 }, closeDating: true }
           ]
         },
         { req: {},
           text: '小组作业分组，顾言看了你一眼："你写文献综述，我建模，可以吗？"',
           choices: [
-            { label: '主动承担并按时交付', traits: { guiHua: 2 }, effects: { study: 10, love: 10 }, npc: { gu: 10 }, setDating: 'gu' },
-            { label: '提出重新分工', traits: { liZhi: 2 }, effects: { study: 5, social: 5 }, npc: { gu: 15 }, setDating: 'gu' },
+            { label: '主动承担并按时交付', traits: { guiHua: 2 }, effects: { study: 10, love: 10 }, npc: { gu: 10 }, goto: 'E2_CONFESS_PROJECT' },
+            { label: '提出重新分工', traits: { liZhi: 2 }, effects: { study: 5, social: 5 }, npc: { gu: 15 }, goto: 'E2_CONFESS_PROJECT' },
             { label: '划水', traits: { suiXing: 2 }, effects: { study: -5 }, npc: { gu: -10 }, closeDating: true }
+          ]
+        }
+      ]
+    },
+    { id: 'E2_CONFESS_PROJECT',
+      variants: [
+        { req: { gender: 'female' },
+          text: '一周赶出来的小组作业拿了全班最高分。周子航请全组喝奶茶庆功，却单独多给你买了一杯。后来你们又组了两次队，他汇报时总把你的名字放在第一个念。今天他又转着笔凑过来："下学期还想跟你一组——就我们俩的那种。"这已经不是小组作业了。',
+          choices: [
+            { label: '接受他的表白', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { zhou: 10 }, setDating: 'zhou',
+              resultText: '"成交！"周子航击掌的手停在半空，改成了轻轻握住。从此他的汇报第一句永远是：谢谢我的搭档，也是我女朋友。' },
+            { label: '装傻打岔："奶茶我先喝了"', traits: { liZhi: 2 }, effects: { mood: 5 }, npc: { zhou: 3 },
+              resultText: '他哀嚎着说你的关注点清奇，但从此没再提。你们仍是效率最高的作业搭档，偶尔配合里藏一点没说出口的遗憾。' }
+          ]
+        },
+        { req: {},
+          text: '和顾言的合作越来越默契：他的模型配你的综述，拿了全班最高分。之后你们又组了两次队，他开始在讨论后送你回宿舍，话不多，但每次都提前查好天气提醒你带伞。今晚实验收尾，他忽然说："我不太擅长这个——想问你，愿不愿意跟我在一起。"',
+          choices: [
+            { label: '答应他', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { gu: 10 }, setDating: 'gu',
+              resultText: '顾言松了口气似的笑了。第二天起，天气预报多了一个人看，实验室的灯也多了一个人等。' },
+            { label: '认真地说："我们做搭档就很好"', traits: { liZhi: 2 }, effects: { mood: 5 }, npc: { gu: 5 },
+              resultText: '他点点头："好，我尊重你的想法。"之后他依然是那个帮你占座、提醒你带伞的搭档，分寸感拿捏得刚刚好。' }
           ]
         }
       ]
@@ -574,19 +618,41 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '图书馆里，你常坐的位置对面，李知远合上书——他发现你们看的是同一本《百年孤独》。',
           choices: [
-            { label: '主动借笔搭话', traits: { waiXiang: 2 }, effects: { social: 5, love: 10 }, npc: { li: 10 }, setDating: 'li' },
+            { label: '主动借笔搭话', traits: { waiXiang: 2 }, effects: { social: 5, love: 10 }, npc: { li: 10 }, goto: 'E2_CONFESS_LIBRARY' },
             { label: '留纸条"第137页很妙"', traits: { liXiang: 2 }, requires: { attrs: { mood: 50 } },
-              effects: { love: 15 }, npc: { li: 15 }, flag: 'FLAG_TEXT_FRIEND', setDating: 'li' },
-            { label: '不打扰，继续看书', traits: { neiXiang: 2 }, effects: { mood: 5, study: 5 }, npc: { li: 5 }, setDating: 'li' }
+              effects: { love: 15 }, npc: { li: 15 }, flag: 'FLAG_TEXT_FRIEND', goto: 'E2_CONFESS_LIBRARY' },
+            { label: '不打扰，继续看书', traits: { neiXiang: 2 }, effects: { mood: 5, study: 5 }, npc: { li: 5 }, closeDating: true }
           ]
         },
         { req: {},
           text: '图书馆里，你常坐的位置对面，林晚合上书——她发现你们看的是同一本《百年孤独》。',
           choices: [
-            { label: '主动借笔搭话', traits: { waiXiang: 2 }, effects: { social: 5, love: 10 }, npc: { lin: 10 }, setDating: 'lin' },
+            { label: '主动借笔搭话', traits: { waiXiang: 2 }, effects: { social: 5, love: 10 }, npc: { lin: 10 }, goto: 'E2_CONFESS_LIBRARY' },
             { label: '留纸条"第137页很妙"', traits: { liXiang: 2 }, requires: { attrs: { mood: 50 } },
-              effects: { love: 15 }, npc: { lin: 15 }, flag: 'FLAG_TEXT_FRIEND', setDating: 'lin' },
-            { label: '不打扰，继续看书', traits: { neiXiang: 2 }, effects: { mood: 5, study: 5 }, npc: { lin: 5 }, setDating: 'lin' }
+              effects: { love: 15 }, npc: { lin: 15 }, flag: 'FLAG_TEXT_FRIEND', goto: 'E2_CONFESS_LIBRARY' },
+            { label: '不打扰，继续看书', traits: { neiXiang: 2 }, effects: { mood: 5, study: 5 }, npc: { lin: 5 }, closeDating: true }
+          ]
+        }
+      ]
+    },
+    { id: 'E2_CONFESS_LIBRARY',
+      variants: [
+        { req: { gender: 'female' },
+          text: '从《百年孤独》到彼此的批注，你和李知远的图书馆对坐变成了心照不宣的约定。他开始提前一小时去占两个位置，你的水杯旁总会多一颗薄荷糖。今天闭馆音乐响起，他合上书，声音很轻："以后……能不能不只做同桌？"',
+          choices: [
+            { label: '接受他的表白', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { li: 10 }, setDating: 'li',
+              resultText: '李知远的耳根悄悄红了。从这天起，图书馆的两个位置变成两个并肩的位置。' },
+            { label: '温柔地摇头', traits: { liZhi: 2 }, effects: { mood: 5 }, npc: { li: 3 },
+              resultText: '他点头表示理解，把薄荷糖收了回去。图书馆恢复了安静，只是偶尔，你会在批注页边看到他没写完的那半句话。' }
+          ]
+        },
+        { req: {},
+          text: '林晚话还是少，但你们的书单越来越像：她看过的书会"顺便"放在你够得到的位置，你在批注里写的段子，她看完嘴角会翘一下。上周你生病缺勤，第二天桌上多了一份她抄的笔记，字迹清瘦工整。今晚闭馆音乐响起，她没有像往常一样先走。',
+          choices: [
+            { label: '主动告白', traits: { qingGan: 2 }, effects: { love: 15, mood: 10 }, npc: { lin: 10 }, setDating: 'lin',
+              resultText: '林晚沉默了三秒，把一张写好的便签推到你面前——上面是你上周写在批注里的那句段子，下面多了一行字："我也喜欢你，很久了。"' },
+            { label: '把话咽回去，继续做书友', traits: { neiXiang: 2 }, effects: { mood: 5 }, npc: { lin: 5 },
+              resultText: '你装作收拾书包，什么也没说。她先走了，但明天，两个位置依然会并排放着。也许这就是你们的方式。' }
           ]
         }
       ]
