@@ -81,5 +81,6 @@ const CONFIG = {
   },
 
   // localStorage 存档键名
-  STORAGE_KEY: 'univ-life-save' // 核心状态存档
+  STORAGE_KEY: 'univ-life-save', // 核心状态存档
+  UNLOCK_ENDINGS_KEY: 'unlockedEndings' // 结局图鉴：已收集结局名数组（跨局持久）
 };

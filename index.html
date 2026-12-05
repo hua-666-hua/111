@@ -145,6 +145,22 @@
       <h2 class="start-title">大学人生模拟器</h2>
       <p class="start-desc">四年时光，八个学期。<br />每一次选择，都会改写你的人生。</p>
       <button id="start-btn" class="start-btn">点击开始</button>
+      <button id="gallery-btn" class="gallery-btn">📖 查看结局图鉴</button>
+    </div>
+  </div>
+
+  <!-- 结局图鉴弹窗：17 格网格，收集进度与全收集彩蛋 -->
+  <div id="gallery-modal" class="modal-overlay hidden">
+    <div class="modal-box gallery-box">
+      <h2 class="modal-title">结局图鉴</h2>
+      <p id="gallery-progress" class="gallery-progress"></p>
+      <div id="gallery-celebrate" class="gallery-celebrate hidden">
+        🏆 恭喜你！你已达成全结局收集！你体验了人生的所有可能性。真正的毕业快乐！
+      </div>
+      <div id="gallery-grid" class="gallery-grid"></div>
+      <div class="modal-actions">
+        <button id="gallery-close" class="modal-btn modal-btn-ghost">关闭图鉴</button>
+      </div>
     </div>
   </div>
 

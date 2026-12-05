@@ -94,6 +94,7 @@ const game = vm.runInContext(
   '({ CONFIG: CONFIG, NPCS: NPCS, ACTIONS: ACTIONS, STORY_EVENTS: STORY_EVENTS, VACATIONS: VACATIONS, ' +
   'RANDOM_EVENTS: RANDOM_EVENTS, SUDDEN_EVENTS: SUDDEN_EVENTS, ENDINGS: ENDINGS, FLAG_LABELS: FLAG_LABELS, ' +
   'GOALS: GOALS, PROFILE_LABELS: PROFILE_LABELS, PROFILE_TEXTS: PROFILE_TEXTS, ' +
+  'getUnlockedEndings: getUnlockedEndings, unlockEndings: unlockEndings, ' +
   'gameState: gameState, checkCond: checkCond, clampAttr: clampAttr, findAttrMeta: findAttrMeta, ' +
   'findNpc: findNpc, findEnding: findEnding, findStoryEvent: findStoryEvent, findRandomEvent: findRandomEvent, ' +
   'resolveEvent: resolveEvent, getSemesterStoryIds: getSemesterStoryIds, getSemesterName: getSemesterName, ' +
@@ -117,6 +118,8 @@ const SUDDEN_EVENTS = game.SUDDEN_EVENTS;
 const ENDINGS = game.ENDINGS;
 const FLAG_LABELS = game.FLAG_LABELS;
 const gameState = game.gameState;
+const getUnlockedEndings = game.getUnlockedEndings;
+const unlockEndings = game.unlockEndings;
 const checkCond = game.checkCond;
 const clampAttr = game.clampAttr;
 const findAttrMeta = game.findAttrMeta;
@@ -839,8 +842,7 @@ test('隐藏结局：继承家业 / 网红之路', function () {
   assert.strictEqual(gameState.endingId, 'END_INFLUENCER');
 });
 
-test('多结局同结算：主结局按优先级命中，同时达成列表列出全部满足条件的结局', function () {
-  startGame();
+test('多结局同结算：主结局按优先级命中，同时达成列表列出全部满足条件的结局', function () {  startGame();
   gameState.study = 90; // 学术大佬 + 直博门槛之外（王教授好感不足）
   gameState.social = 85; // 社交达人
   gameState.health = 75;
@@ -855,6 +857,69 @@ test('多结局同结算：主结局按优先级命中，同时达成列表列�
   assert.ok(text.indexOf('✔ 学术大佬') >= 0, '学术大佬应列入成就');
   assert.ok(text.indexOf('✔ 社交达人') >= 0, '社交达人应列入成就');
   assert.ok(text.indexOf('✔ 人生赢家') >= 0, '主结局也在成就清单中');
+});
+
+test('结局图鉴：达成结局去重收集持久化，损坏数据回退空图鉴', function () {
+  delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.study = 92;
+  gameState.social = 35;
+  startNextSemester(); // 学术大佬
+  let unlocked = JSON.parse(localStorageStub.getItem(CONFIG.UNLOCK_ENDINGS_KEY));
+  assert.ok(unlocked.indexOf('学术大佬') >= 0, '达成结局应写入图鉴');
+
+  // 再次达成同名结局 → 去重
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.study = 92;
+  gameState.social = 35;
+  startNextSemester();
+  unlocked = JSON.parse(localStorageStub.getItem(CONFIG.UNLOCK_ENDINGS_KEY));
+  assert.strictEqual(unlocked.filter(function (n) { return n === '学术大佬'; }).length, 1, '重复结局应去重');
+
+  // 损坏 JSON 回退空图鉴（跨 realm 数组不能用 deepStrictEqual，比较内容）
+  storageData[CONFIG.UNLOCK_ENDINGS_KEY] = '{broken json!';
+  assert.strictEqual(getUnlockedEndings().join(','), '', '损坏数据应回退空图鉴');
+  storageData[CONFIG.UNLOCK_ENDINGS_KEY] = JSON.stringify(['学术大佬', '假结局', '学术大佬']);
+  assert.strictEqual(getUnlockedEndings().join(','), '学术大佬', '非法结局名应被过滤且去重');
+});
+
+test('结局图鉴 UI：网格 17 格、未解锁显示？？？，集齐显示金色祝贺横幅', function () {
+  delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  const btn = elementCache['gallery-btn'];
+  assert.ok(btn._listeners.click && btn._listeners.click.length > 0, 'gallery-btn 缺少监听器');
+  btn.click('click'); // 空图鉴
+  let grid = elementCache['gallery-grid'].innerHTML;
+  assert.strictEqual((grid.match(/class="gallery-card[ /]/g) || []).length, ENDINGS.length, '应渲染 17 格');
+  assert.ok(grid.indexOf('？？？') >= 0, '未解锁应显示？？？');
+  assert.ok(grid.indexOf('学术大佬') < 0, '未解锁不应显示结局名');
+  assert.strictEqual(elementCache['gallery-progress'].textContent, '已收集 0 / ' + ENDINGS.length);
+
+  // 收集一半 → 卡片亮起
+  unlockEndings(['学术大佬', '社交达人', '人生赢家']);
+  btn.click('click');
+  grid = elementCache['gallery-grid'].innerHTML;
+  assert.ok(grid.indexOf('学术大佬') >= 0, '已解锁应显示结局名');
+  assert.strictEqual(elementCache['gallery-progress'].textContent, '已收集 3 / ' + ENDINGS.length);
+  assert.strictEqual(elementCache['gallery-celebrate'].classList.lastOp('hidden'), 'add',
+    '未集齐时祝贺横幅应隐藏');
+
+  // 集齐全部 → 金色横幅 + 按钮发光
+  unlockEndings(ENDINGS.map(function (e) { return e.name; }));
+  btn.click('click');
+  assert.strictEqual(elementCache['gallery-progress'].textContent, '已收集 ' + ENDINGS.length + ' / ' + ENDINGS.length);
+  assert.strictEqual(elementCache['gallery-celebrate'].classList.lastOp('hidden'), 'remove',
+    '集齐后祝贺横幅应显示');
+  assert.strictEqual(elementCache['gallery-btn'].classList.lastOp('gallery-complete'), 'add',
+    '集齐后图鉴按钮应升级金色发光');
+  assert.ok(elementCache['gallery-grid'].innerHTML.indexOf('？？？') < 0, '集齐后不应再有？？？');
+  // 关闭按钮
+  const closeBtn = elementCache['gallery-close'];
+  assert.ok(closeBtn._listeners.click && closeBtn._listeners.click.length > 0, 'gallery-close 缺少监听器');
+  closeBtn.click('click');
 });
 
 // ============ 九、持久化 ============

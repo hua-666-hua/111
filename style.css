@@ -181,10 +181,125 @@ body {
   }
 }
 
+/* ============ 结局图鉴 ============ */
+
+.gallery-btn {
+  margin-top: 14px;
+  padding: 10px 28px;
+  font-size: 0.95rem;
+  color: var(--primary);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.gallery-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(74, 144, 217, 0.25);
+}
+
+/* 全收集后按钮升级为金色发光 */
+.gallery-btn.gallery-complete {
+  color: #b8860b;
+  border-color: #d4af37;
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.55);
+  animation: goldPulse 2s ease-in-out infinite;
+}
+
+@keyframes goldPulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(212, 175, 55, 0.45); }
+  50% { box-shadow: 0 0 18px rgba(212, 175, 55, 0.85); }
+}
+
+.gallery-box {
+  max-width: 720px;
+  width: 92vw;
+  max-height: 84vh;
+  overflow-y: auto;
+}
+
+.gallery-progress {
+  text-align: center;
+  font-size: 1rem;
+  color: var(--primary);
+  margin: 6px 0 12px;
+}
+
+/* 全收集祝贺横幅：金色边框 + 发光 */
+.gallery-celebrate {
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: bold;
+  color: #8a6d00;
+  background: linear-gradient(135deg, #fff8dc, #ffe9a8);
+  border: 2px solid #d4af37;
+  border-radius: 14px;
+  box-shadow: 0 0 16px rgba(212, 175, 55, 0.6), inset 0 0 12px rgba(255, 236, 150, 0.8);
+  animation: goldPulse 2s ease-in-out infinite;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.gallery-card {
+  padding: 18px 10px;
+  border-radius: 12px;
+  text-align: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gallery-card.unlocked {
+  background: var(--panel-bg);
+  border: 2px solid var(--primary);
+  box-shadow: 0 4px 12px rgba(74, 144, 217, 0.2);
+  cursor: pointer;
+}
+
+.gallery-card.unlocked:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 18px rgba(74, 144, 217, 0.35);
+}
+
+.gallery-card.unlocked .gallery-card-name {
+  font-size: 1.05rem;
+  font-weight: bold;
+  color: var(--primary);
+}
+
+.gallery-card.locked {
+  background: #3a3f4b;
+  border: 2px solid #565d6b;
+  filter: grayscale(1) brightness(0.7);
+  cursor: default;
+}
+
+.gallery-card.locked .gallery-card-name {
+  font-size: 1.05rem;
+  font-weight: bold;
+  color: #9aa2b1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.gallery-card .gallery-card-hint {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: #8a93a3;
+}
+
 /* ============ 属性迷雾：全程隐藏属性面板，仅大四结局结算时公布 ============ */
 
-/* 弹窗内临时元素专用隐藏类（不影响弹窗自身的淡出动画规则） */
-.is-hidden {
+/* 弹窗内临时元素专用隐藏类（不影响弹窗自身的淡出动画规则；modal-overlay.hidden 有独立规则） */
+.is-hidden,
+.modal-text.hidden,
+.modal-actions.hidden,
+.gallery-celebrate.hidden {
   display: none !important;
 }
 

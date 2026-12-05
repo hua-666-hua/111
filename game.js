@@ -739,9 +739,9 @@ let fogHandled = false; // 本次人生是否已处理过迷雾抉择（跳过�
 
 function showFogModal() {
   // 每次弹出都重置为初始抉择状态
-  fogDetailEl.classList.add('is-hidden');
-  fogActionsEl.classList.remove('is-hidden');
-  fogAfterEl.classList.add('is-hidden');
+  fogDetailEl.classList.add('hidden');
+  fogActionsEl.classList.remove('hidden');
+  fogAfterEl.classList.add('hidden');
   fogModalEl.classList.remove('hidden');
 }
 
@@ -753,9 +753,9 @@ fogShowEl.addEventListener('click', function () {
       Math.round(((value - attr.min) / (attr.max - attr.min)) * 100) + '%）';
     return attr.icon + ' ' + attr.label + '：' + value + detail;
   }).join('\n') + '\n' + buildHiddenAttrLine(false); // 迷雾阶段：隐藏属性只显示达成状态
-  fogDetailEl.classList.remove('is-hidden');
-  fogActionsEl.classList.add('is-hidden');
-  fogAfterEl.classList.remove('is-hidden');
+  fogDetailEl.classList.remove('hidden');
+  fogActionsEl.classList.add('hidden');
+  fogAfterEl.classList.remove('hidden');
 });
 
 // "看完继续走下去"：属性面板继续隐藏（仅结局时公布最终属性）
@@ -816,6 +816,97 @@ function startNextSemester() {
     beginActionPhase();
   }
 }
+
+// ============ 结局图鉴（跨局收集，localStorage 持久化） ============
+
+// 读取已收集结局名数组（损坏数据按空图鉴处理）
+function getUnlockedEndings() {
+  try {
+    const raw = localStorage.getItem(CONFIG.UNLOCK_ENDINGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const names = [];
+    for (let i = 0; i < parsed.length; i++) {
+      if (typeof parsed[i] === 'string' && findEndingByName(parsed[i]) &&
+          names.indexOf(parsed[i]) < 0) {
+        names.push(parsed[i]);
+      }
+    }
+    return names;
+  } catch (e) {
+    return []; // JSON 解析失败，按空图鉴处理
+  }
+}
+
+// 把本局达成的结局并入图鉴（去重），返回去重后的完整数组
+function unlockEndings(names) {
+  const unlocked = getUnlockedEndings();
+  for (let i = 0; i < names.length; i++) {
+    if (typeof names[i] === 'string' && unlocked.indexOf(names[i]) < 0) {
+      unlocked.push(names[i]);
+    }
+  }
+  try {
+    localStorage.setItem(CONFIG.UNLOCK_ENDINGS_KEY, JSON.stringify(unlocked));
+  } catch (e) { /* 写入失败不影响本局结算 */ }
+  return unlocked;
+}
+
+function findEndingByName(name) {
+  for (let i = 0; i < ENDINGS.length; i++) {
+    if (ENDINGS[i].name === name) return ENDINGS[i];
+  }
+  return null;
+}
+
+// ============ 结局图鉴 UI ============
+
+const galleryBtn = document.getElementById('gallery-btn');
+const galleryModalEl = document.getElementById('gallery-modal');
+const galleryGridEl = document.getElementById('gallery-grid');
+const galleryProgressEl = document.getElementById('gallery-progress');
+const galleryCelebrateEl = document.getElementById('gallery-celebrate');
+const galleryCloseEl = document.getElementById('gallery-close');
+
+function renderGallery() {
+  const unlocked = getUnlockedEndings();
+  const all = unlocked.length >= ENDINGS.length;
+  galleryProgressEl.textContent = '已收集 ' + unlocked.length + ' / ' + ENDINGS.length;
+  // 全收集彩蛋：金色发光祝贺横幅
+  if (all) {
+    galleryCelebrateEl.classList.remove('hidden');
+    galleryBtn.classList.add('gallery-complete');
+  } else {
+    galleryCelebrateEl.classList.add('hidden');
+    galleryBtn.classList.remove('gallery-complete');
+  }
+  let html = '';
+  for (let i = 0; i < ENDINGS.length; i++) {
+    const e = ENDINGS[i];
+    const isUnlocked = unlocked.indexOf(e.name) >= 0;
+    if (isUnlocked) {
+      html += '<div class="gallery-card unlocked" title="' + e.text.replace(/"/g, '') + '">' +
+        '<div class="gallery-card-name">' + e.name + '</div>' +
+        '<div class="gallery-card-hint">已解锁 · 点击重玩解锁剧情</div></div>';
+    } else {
+      html += '<div class="gallery-card locked"><div class="gallery-card-name">？？？</div>' +
+        '<div class="gallery-card-hint">尚未解锁</div></div>';
+    }
+  }
+  galleryGridEl.innerHTML = html;
+}
+
+galleryBtn.addEventListener('click', function () {
+  playClickSound();
+  renderGallery();
+  galleryModalEl.classList.remove('hidden');
+});
+
+galleryCloseEl.addEventListener('click', function () {
+  playClickSound();
+  galleryModalEl.classList.add('hidden');
+});
 
 // ============ 结局判定与展示 ============
 
@@ -901,6 +992,9 @@ function showEnding(endingId) {
   const achievementLine = (achieved.length > 1)
     ? '\n\n———— 结局成就 ————\n这一局你还同时达成了：\n' + achieved.map(function (n) { return '✔ ' + n; }).join('\n')
     : '';
+  // 收集进结局图鉴（跨局持久，去重）
+  const unlocked = unlockEndings(achieved);
+  const allCollected = unlocked.length >= ENDINGS.length;
   // 开局目标检验
   let goalLine = '';
   if (gameState.goal && GOALS[gameState.goal]) {
@@ -908,9 +1002,11 @@ function showEnding(endingId) {
     goalLine = '\n\n———— 目标检验 ————\n开局目标：' + goalLabel +
       (isGoalReached() ? ' → 目标达成！' : ' → 未能达成（' + GOALS[gameState.goal].hint + '）');
   }
+  const collectedLine = '\n\n———— 结局图鉴 ————\n已收集 ' + unlocked.length + ' / ' + ENDINGS.length +
+    ' 个结局' + (allCollected ? '　🏆 全结局收集达成！' : '（开始界面可查看【结局图鉴】）');
   textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
     (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') +
-    '\n\n———— 最终属性 ————\n' + finalAttrs + achievementLine + goalLine;
+    '\n\n———— 最终属性 ————\n' + finalAttrs + achievementLine + collectedLine + goalLine;
   renderState();
 
   choicesAreaEl.textContent = '';
