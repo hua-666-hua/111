@@ -346,6 +346,11 @@ function effectText(effects) {
 
 // ============ 效果结算（属性 / 创业值 / 好感 / 标记 / 恋爱线） ============
 
+// 当前视角下的三位室友 id（角色阵容随视角性别互换）
+function getRoommates() {
+  return gameState.gender === 'female' ? ['lin', 'su', 'gu'] : ['li', 'chen', 'zhou'];
+}
+
 function applyEffects(effects) {
   Object.keys(effects || {}).forEach(function (key) {
     const attr = findAttrMeta(key);
@@ -353,6 +358,16 @@ function applyEffects(effects) {
       gameState[key] = clampAttr(gameState[key] + effects[key], attr);
     } else if (key === 'startup') {
       gameState.startup = Math.max(0, Math.min(CONFIG.STARTUP_MAX, gameState.startup + effects[key]));
+    } else if (key === 'loveNpc') {
+      // 动态好感：加给当前恋爱对象（恋爱行动 / 恋爱事件通用）
+      if (gameState.loveTarget && findNpc(gameState.loveTarget)) {
+        gameState.npc[gameState.loveTarget] = Math.max(0, Math.min(100, gameState.npc[gameState.loveTarget] + effects[key]));
+      }
+    } else if (key === 'roommatesNpc') {
+      // 动态好感：加给当前视角下的全体室友
+      getRoommates().forEach(function (id) {
+        gameState.npc[id] = Math.max(0, Math.min(100, gameState.npc[id] + effects[key]));
+      });
     }
   });
 }
@@ -442,6 +457,7 @@ function handleAction(action) {
   if (!checkCond(action.requires).ok) return;
 
   applyEffects(action.effects);
+  applyNpcEffects(action.npc);
   playClickSound();
   gameState.actionPoints -= 1;
   saveState();

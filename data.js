@@ -55,11 +55,11 @@ const FLAG_LABELS = {
 // ============ 基础行动（每学期 3 行动点） ============
 
 const ACTIONS = [
-  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题', effects: { study: 10 } },
-  { id: 'social', label: '社交', desc: '和室友约饭、组局开黑', effects: { social: 10 } },
+  { id: 'study',  label: '学习', desc: '泡在图书馆刷一整天题，顺带去答疑', effects: { study: 10 }, npc: { wang: 2 } },
+  { id: 'social', label: '社交', desc: '和室友约饭、组局开黑', effects: { social: 10, roommatesNpc: 4 } },
   { id: 'health', label: '锻炼', desc: '操场夜跑五公里', effects: { health: 10 } },
   { id: 'money',  label: '兼职', desc: '去奶茶店打一份时薪工', effects: { money: 500 } },
-  { id: 'love',   label: '恋爱', desc: '和TA度过一个下午', effects: { love: 10 },
+  { id: 'love',   label: '恋爱', desc: '和TA度过一个下午', effects: { love: 10, loveNpc: 8 },
     requires: { dating: true } },
   { id: 'mood',   label: '休息', desc: '躺在床上刷剧充电', effects: { mood: 10 } }
 ];
@@ -257,9 +257,9 @@ const STORY_EVENTS = {
             text: 'TA发来消息："周末有空吗？想出去走走。"',
             choices: [
               { label: '去游乐园', requires: { attrs: { money: 300 } },
-                effects: { money: -300, love: 20, mood: 15 } },
-              { label: '图书馆学习', effects: { love: 10, study: 10 } },
-              { label: '放鸽子', effects: { love: -20, mood: -10 } }
+                effects: { money: -300, love: 20, mood: 15, loveNpc: 15 } },
+              { label: '图书馆学习', effects: { love: 10, study: 10, loveNpc: 10 } },
+              { label: '放鸽子', effects: { love: -20, mood: -10, loveNpc: -15 } }
             ]
           },
           { req: {}, text: '这个学期，感情线一片平静。你把精力都放在了别处。', choices: [] }
@@ -314,8 +314,8 @@ const STORY_EVENTS = {
           { req: { attrs: { love: 40 } },
             text: '一场没有硝烟的战争在你们之间爆发了。冷战第三天。',
             choices: [
-              { label: '主动道歉', effects: { love: 10, mood: -5 } },
-              { label: '继续冷战', effects: { love: -15, mood: -10 } },
+              { label: '主动道歉', effects: { love: 10, mood: -5, loveNpc: 10 } },
+              { label: '继续冷战', effects: { love: -15, mood: -10, loveNpc: -10 } },
               { label: '分手', effects: { mood: -20, social: 5 }, flag: 'FLAG_SINGLE', closeDating: true,
                 resultText: '恋爱值归零。你恢复了单身，把更多时间还给了自己。' }
             ]
@@ -325,7 +325,7 @@ const STORY_EVENTS = {
       },
       { id: 'E4_LAB', text: '王教授在课后叫住你："我实验室还缺人手，你有兴趣吗？"',
         choices: [
-          { label: '加入实验室', effects: { study: 15, health: -10 }, npc: { wang: 20 } },
+          { label: '加入实验室', effects: { study: 15, health: -10 }, npc: { wang: 20, gu: 10 } },
           { label: '婉拒', effects: { mood: 5 } }
         ]
       }
@@ -343,7 +343,7 @@ const STORY_EVENTS = {
           { label: '先躺平再说', effects: { mood: 10 }, flag: 'FLAG_PATH_LIE',
             resultText: '你瘫在床上刷了三天手机。快乐是真的，焦虑也是真的。' },
           { label: '听TA的建议', requires: { dating: true },
-            effects: { mood: 10, love: 10 } },
+            effects: { mood: 10, love: 10, loveNpc: 5 } },
           { label: '跟着赵启明创业', requires: { startup: 20 },
             outcomes: [
               { chance: 0.5, effects: { money: 2000, social: 10 }, resultText: '项目起来了！你的名字开始在小圈子里流传。' },
@@ -381,8 +381,8 @@ const STORY_EVENTS = {
             text: '"我妈想见见你。"TA说这话时，耳朵有点红。',
             choices: [
               { label: '去', requires: { attrs: { money: 500 } },
-                effects: { love: 20, money: -500, mood: 10 } },
-              { label: '再等等', effects: { love: -10 },
+                effects: { love: 20, money: -500, mood: 10, loveNpc: 15 } },
+              { label: '再等等', effects: { love: -10, loveNpc: -5 },
                 resultText: 'TA有点失落，但还是说了句"好，听你的"。' }
             ]
           },
@@ -681,19 +681,19 @@ const ENDINGS = [
     text: '你成了这所学校的"永久居民"。宿舍楼管阿姨都认识你了。第五年，你终于想通了：人生不是只有一条赛道。你收拾行李，走向了校门外更大的世界。' },
 
   { id: 'END_SLOW_BURN', name: '细水长流',
-    cond: { npc: { lin: 80 }, attrs: { love: 80, study: 60 } },
-    condFemale: { npc: { li: 80 }, attrs: { love: 80, study: 60 } },
+    cond: { npc: { lin: 65 }, attrs: { love: 80, study: 60 } },
+    condFemale: { npc: { li: 65 }, attrs: { love: 80, study: 60 } },
     text: '毕业典礼后，你和林晚在图书馆门口的老树下拍了张合照。没有轰轰烈烈，只有一起走过的四季。你们约定：下一座城市，还是两个人。',
     textFemale: '毕业典礼后，你和李知远在图书馆门口的老树下拍了张合照。他难得笑了："没有轰轰烈烈，只有一起走过的四季。下一座城市，还是两个人。"' },
 
   { id: 'END_YOUTH', name: '热烈青春',
-    cond: { npc: { su: 80 }, attrs: { health: 70 }, flags: ['FLAG_GRAD_TRIP'] },
-    condFemale: { npc: { chen: 80 }, attrs: { health: 70 }, flags: ['FLAG_GRAD_TRIP'] },
+    cond: { npc: { su: 65 }, attrs: { health: 70 }, flags: ['FLAG_GRAD_TRIP'] },
+    condFemale: { npc: { chen: 65 }, attrs: { health: 70 }, flags: ['FLAG_GRAD_TRIP'] },
     text: '毕业旅行的最后一晚，苏晴拉着你在海边跳舞。音乐、浪声、笑声。她说："以后每年都要这么疯一次。"你们击掌为誓。青春没有散场，只是换了个片场。',
     textFemale: '毕业旅行的最后一晚，陈嘉树拉着你在海边跳舞。音乐、浪声、笑声。他喊得比浪还大声："以后每年都要这么疯一次！"你们击掌为誓。青春没有散场，只是换了个片场。' },
 
   { id: 'END_DOUBLE_STAR', name: '双星学术',
-    cond: { npc: { gu: 80, wang: 60 }, attrs: { study: 85 } },
+    cond: { npc: { gu: 40, wang: 45 }, attrs: { study: 85 } },
     text: '你和顾言的联合论文登了核心期刊。王教授在组会上笑着说："我这辈子带过最省心的 pair。"两份直博offer，两座城市，一段并肩的旅程刚刚开始。' },
 
   { id: 'END_ROOMMATES', name: '中国好室友',
@@ -702,7 +702,7 @@ const ENDINGS = [
     text: '散伙饭上，你们四个喝到凌晨。毕业照里，你们把学士帽抛得最高。合租的合同已经签好了——谁说毕业就是散场？你们只是换个地方继续开黑。' },
 
   { id: 'END_PHD', name: '直博之路',
-    cond: { npc: { wang: 80 }, attrs: { study: 90 } },
+    cond: { npc: { wang: 60 }, attrs: { study: 90 } },
     text: '王教授亲自把直博材料递到你手上："我这扇门，一直为你开着。"实验室的灯，将为你亮到很晚。板凳甘坐十年冷，未来可期。' },
 
   { id: 'END_WINNER', name: '人生赢家',

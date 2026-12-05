@@ -91,7 +91,7 @@ const game = vm.runInContext(
   'resolveEvent: resolveEvent, getSemesterStoryIds: getSemesterStoryIds, ' +
   'handleAction: handleAction, handleStoryChoice: handleStoryChoice, handleRandomChoice: handleRandomChoice, ' +
   'startNextSemester: startNextSemester, beginActionPhase: beginActionPhase, showStoryEvent: showStoryEvent, ' +
-  'advanceAfterStory: advanceAfterStory, judgeEnding: judgeEnding, loadState: loadState, startGame: startGame, ' +
+  'advanceAfterStory: advanceAfterStory, judgeEnding: judgeEnding, getRoommates: getRoommates, loadState: loadState, startGame: startGame, ' +
   'saveState: saveState })',
   ctx
 );
@@ -123,6 +123,7 @@ const beginActionPhase = game.beginActionPhase;
 const showStoryEvent = game.showStoryEvent;
 const advanceAfterStory = game.advanceAfterStory;
 const judgeEnding = game.judgeEnding;
+const getRoommates = game.getRoommates;
 const loadState = game.loadState;
 const startGame = game.startGame;
 const saveState = game.saveState;
@@ -447,10 +448,64 @@ test('结局视角化：三个点名结局提供 condFemale / textFemale，默�
   assert.ok(slow.condFemale && slow.textFemale.indexOf('李知远') >= 0);
   assert.ok(youth.condFemale && youth.textFemale.indexOf('陈嘉树') >= 0);
   assert.ok(roommates.condFemale.npc.lin === 60 && roommates.condFemale.npc.gu === 60);
-  assert.ok(slow.cond.npc.lin === 80 && !slow.textFemaleDefaultCheck);
-  // 男生视角结局条件保持原样
+  assert.ok(slow.cond.npc.lin === 65 && !slow.textFemaleDefaultCheck);
+  // 男生视角结局条件保持原样（门槛已下调至可达区间）
   gameState.gender = 'male';
-  assert.strictEqual(slow.cond.npc.lin, 80);
+  assert.strictEqual(slow.cond.npc.lin, 65);
+});
+
+test('行动好感来源：恋爱→对象+8、社交→室友+4、学习→王教授+2', function () {
+  startGame();
+  gameState.stage = 'playing';
+  gameState.actionPoints = 3;
+  gameState.gender = 'male';
+  gameState.dating = true;
+  gameState.loveTarget = 'lin';
+  handleAction(ACTIONS.find(function (a) { return a.id === 'love'; }));
+  assert.strictEqual(gameState.npc.lin, 15 + 8);
+  handleAction(ACTIONS.find(function (a) { return a.id === 'social'; }));
+  assert.strictEqual(gameState.npc.li, 20 + 4);
+  assert.strictEqual(gameState.npc.chen, 25 + 4);
+  assert.strictEqual(gameState.npc.zhou, 20 + 4);
+  handleAction(ACTIONS.find(function (a) { return a.id === 'study'; }));
+  assert.strictEqual(gameState.npc.wang, 2);
+});
+
+test('女生视角：社交行动好感加给女室友三人，男生阵营不动', function () {
+  startGame();
+  gameState.stage = 'playing';
+  gameState.actionPoints = 1;
+  gameState.gender = 'female';
+  handleAction(ACTIONS.find(function (a) { return a.id === 'social'; }));
+  assert.strictEqual(gameState.npc.lin, 15 + 4);
+  assert.strictEqual(gameState.npc.su, 20 + 4);
+  assert.strictEqual(gameState.npc.gu, 15 + 4);
+  assert.strictEqual(gameState.npc.li, 20);
+});
+
+test('恋爱事件动态好感：约会涨当前对象好感（女生视角对象=陈嘉树）', function () {
+  startGame();
+  gameState.gender = 'female';
+  gameState.dating = true;
+  gameState.loveTarget = 'chen';
+  gameState.storyQueue = ['E3_LOVEDATE'];
+  gameState.stage = 'story';
+  gameState.money = 1000;
+  gameState.love = 40; // 让约会变体（req love≥20）生效
+  const ev = resolveEvent(findStoryEvent('E3_LOVEDATE'));
+  handleStoryChoice(ev.choices[0]); // 去游乐园
+  assert.strictEqual(gameState.npc.chen, 25 + 15);
+  assert.strictEqual(gameState.love, 40 + 20);
+});
+
+test('结局门槛可达性：好感类结局下调后处于理论好感上限之内', function () {
+  assert.strictEqual(findEnding('END_SLOW_BURN').cond.npc.lin, 65);
+  assert.strictEqual(findEnding('END_SLOW_BURN').condFemale.npc.li, 65);
+  assert.strictEqual(findEnding('END_YOUTH').cond.npc.su, 65);
+  assert.strictEqual(findEnding('END_YOUTH').condFemale.npc.chen, 65);
+  assert.strictEqual(findEnding('END_DOUBLE_STAR').cond.npc.gu, 40);
+  assert.strictEqual(findEnding('END_DOUBLE_STAR').cond.npc.wang, 45);
+  assert.strictEqual(findEnding('END_PHD').cond.npc.wang, 60);
 });
 
 test('恋爱场景与好感条件组合：纸条选项需心情>50', function () {
