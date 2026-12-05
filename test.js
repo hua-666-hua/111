@@ -196,7 +196,7 @@ console.log('\n[初始状态与数据完整性]：');
 
 test('gameState 含六属性 + 9个NPC好感 + 创业值/flag/恋爱线，初始值正确', function () {
   startGame();
-  assert.strictEqual(gameState.study, 40);
+  assert.strictEqual(gameState.study, 20);
   assert.strictEqual(gameState.social, 20);
   assert.strictEqual(gameState.health, 70);
   assert.strictEqual(gameState.money, 1500);
@@ -593,7 +593,7 @@ test('outcomes：四六级裸考按概率通过/挂掉', function () {
   const gambit = cet.choices[1];
   randomQueue.push(0.2); // < 0.4 通过
   handleStoryChoice(gambit);
-  assert.strictEqual(gameState.study, 45);
+  assert.strictEqual(gameState.study, 25);
   assert.strictEqual(gameState.mood, 60);
   assert.ok(gameState.lastResultText.indexOf('过了') >= 0);
 
@@ -601,7 +601,7 @@ test('outcomes：四六级裸考按概率通过/挂掉', function () {
   gameState.stage = 'story';
   randomQueue.push(0.9); // ≥ 0.4 挂掉
   handleStoryChoice(cet.choices[1]);
-  assert.strictEqual(gameState.study, 40);
+  assert.strictEqual(gameState.study, 20);
   assert.strictEqual(gameState.mood, 50);
   assert.ok(gameState.lastResultText.indexOf('差3分') >= 0);
 });
@@ -630,10 +630,10 @@ test('拉赵启明入伙（听王教授劝退需导师好感>50）', function ()
   const persuade = startup.choices[4];
   gameState.npc.wang = 20;
   handleStoryChoice(persuade);
-  assert.strictEqual(gameState.study, 40); // 未满足
+  assert.strictEqual(gameState.study, 20); // 未满足
   gameState.npc.wang = 60;
   handleStoryChoice(persuade);
-  assert.strictEqual(gameState.study, 50);
+  assert.strictEqual(gameState.study, 30);
 });
 
 // ============ 六、随机事件与行动阶段 ============
@@ -837,6 +837,24 @@ test('隐藏结局：继承家业 / 网红之路', function () {
   gameState.flags.push('FLAG_SELF_MEDIA');
   judgeEnding();
   assert.strictEqual(gameState.endingId, 'END_INFLUENCER');
+});
+
+test('多结局同结算：主结局按优先级命中，同时达成列表列出全部满足条件的结局', function () {
+  startGame();
+  gameState.study = 90; // 学术大佬 + 直博门槛之外（王教授好感不足）
+  gameState.social = 85; // 社交达人
+  gameState.health = 75;
+  gameState.money = 6000;
+  gameState.love = 65; // 人生赢家四条件全满足（study≥85 social≥70 love≥60 money≥5000）
+  judgeEnding();
+  // 人生赢家优先级高于学术大佬/社交达人，作主结局
+  assert.strictEqual(gameState.endingId, 'END_WINNER');
+  const text = elementCache['text-area'].textContent;
+  assert.ok(text.indexOf('【结局 · 人生赢家】') >= 0);
+  assert.ok(text.indexOf('———— 结局成就 ————') >= 0, '应展示同时达成的结局成就');
+  assert.ok(text.indexOf('✔ 学术大佬') >= 0, '学术大佬应列入成就');
+  assert.ok(text.indexOf('✔ 社交达人') >= 0, '社交达人应列入成就');
+  assert.ok(text.indexOf('✔ 人生赢家') >= 0, '主结局也在成就清单中');
 });
 
 // ============ 九、持久化 ============
@@ -1094,7 +1112,7 @@ test('人格画像与重开：showProfile 按组合生成标签；restartGame �
   assert.strictEqual(gameState.goal, null);
   assert.strictEqual(gameState.name, CONFIG.DEFAULT_PLAYER_NAME, '重开应重置名字');
   assert.strictEqual(gameState.traits.waiXiang, 0);
-  assert.strictEqual(gameState.study, 40);
+  assert.strictEqual(gameState.study, 20);
   assert.strictEqual(localStorageStub.getItem(CONFIG.STORAGE_KEY), null, '重开应清空存档');
 });
 

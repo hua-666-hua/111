@@ -873,6 +873,15 @@ function showEnding(endingId) {
   const finalAttrs = CONFIG.ATTRS.map(function (attr) {
     return attr.icon + ' ' + attr.label + '：' + gameState[attr.key];
   }).join('\n');
+  // 同时达成的结局成就：遍历结局库收集所有满足条件的结局（视角性别适配）
+  const achieved = [];
+  ENDINGS.forEach(function (e) {
+    const c = (gameState.gender === 'female' && e.condFemale) ? e.condFemale : e.cond;
+    if (c && checkCond(c).ok) achieved.push(e.name);
+  });
+  const achievementLine = (achieved.length > 1)
+    ? '\n\n———— 结局成就 ————\n这一局你还同时达成了：\n' + achieved.map(function (n) { return '✔ ' + n; }).join('\n')
+    : '';
   // 开局目标检验
   let goalLine = '';
   if (gameState.goal && GOALS[gameState.goal]) {
@@ -882,7 +891,7 @@ function showEnding(endingId) {
   }
   textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
     (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') +
-    '\n\n———— 最终属性 ————\n' + finalAttrs + goalLine;
+    '\n\n———— 最终属性 ————\n' + finalAttrs + achievementLine + goalLine;
   renderState();
 
   choicesAreaEl.textContent = '';

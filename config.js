@@ -19,7 +19,7 @@ const CONFIG = {
   // 六维属性：学业/社交/健康/心情为彩色进度条展示；金钱/恋爱值为图标+数字芯片展示
   // （金钱允许为负以支持负债结局；初始值刻意偏低，属性需要四年经营而非躺赢）
   ATTRS: [
-    { key: 'study',  label: '学业',   icon: '📚', initial: 40,   min: 0,    max: 100,   display: 'bar' },
+    { key: 'study',  label: '学业',   icon: '📚', initial: 20,   min: 0,    max: 100,   display: 'bar' },
     { key: 'social', label: '社交',   icon: '🎉', initial: 20,   min: 0,    max: 100,   display: 'bar' },
     { key: 'health', label: '健康',   icon: '💪', initial: 70,   min: 0,    max: 100,   display: 'bar' },
     { key: 'money',  label: '金钱',   icon: '💰', initial: 1500, min: -5000, max: 10000, display: 'chip' },
