@@ -9,7 +9,34 @@
 // 事件可用 variants（变体）：按 req 从上到下匹配第一个满足的事件变体，均不满足时用默认 text/choices
 // 结局可用 condFemale / textFemale：女生视角下优先使用（室友与恋爱线阵容互换）
 
-// ============ NPC 总表（好感 0-100） ============
+// ============ 开局目标（开局弹窗三选一，毕业时检验） ============
+
+const GOALS = {
+  academic: { id: 'academic', label: '成为学术大佬', hint: '学业 ≥ 90', cond: { attrs: { study: 90 } } },
+  social:   { id: 'social',   label: '成为社交达人', hint: '社交 ≥ 85', cond: { attrs: { social: 85 } } },
+  money:    { id: 'money',    label: '成为搞钱赢家', hint: '金钱 ≥ 10000', cond: { attrs: { money: 10000 } } }
+};
+
+// ============ MBTI 大学人格画像（16 型点评，按八维隐藏分哪边高取哪边） ============
+
+const MBTI_PROFILES = {
+  ISTJ: '你是一台校规执行机。四年里你按时上课、按时交作业、按时睡觉，连逃课都逃得理直气壮——因为身体不舒服。室友靠你叫醒，班级群里你是最先交表的人。毕业后HR看到你的简历只会说两个字：靠谱。你的大学没有故事，但全是含金量。',
+  ISFJ: '你是宿舍里的隐形守护神。谁生病你递热水，谁失恋你陪着熬夜，谁忘了带伞你永远有备用伞。可四年下来没人记得问过你累不累。下一次，试着把"我没事"换成"我需要"——关心别人之前，先关心一下自己。',
+  INFJ: '你是图书馆窗边的神秘先知。你总在别人纠结选A还是选B时，安静说一句"其实你早就想选C了"，然后被当成神棍，两天后被供为预言家。你的日记本写满了对世界的洞察，可惜四年只给三个人看过。继续写，世界迟早会读到。',
+  INTJ: '你是孤独的规划者。大一就写好了四年的路线图，甚至包括毕业第五年。别人刷短视频时你在啃文献，别人焦虑时你在执行Plan B。唯一的漏洞是：规划表里没有"朋友"这一栏。人生不是项目管理，偶尔也允许一点计划外的美好。',
+  ISTP: '你是宿舍的万事修理匠。风扇坏了找你，电脑蓝屏找你，行李箱轮子掉了也找你。你不爱说话，但每次出手都稳准狠。四年下来你的话不多，但每句都是"能修"。就业市场最喜欢你这种人——话少，活好，不闹。',
+  ISFP: '你是藏在人群里的美学观察家。你会在晚自习时偷偷画窗外的人，在食堂拍出ins风照片，把宿舍的绿萝养出了热带雨林的感觉。你不争不抢，但你的世界比谁都讲究。毕业不是结束，是把审美带到更远的地方去。',
+  INFP: '你是理想主义的浪漫诗人，夜深人静时emo，清晨醒来释怀。你会为一句歌词失眠，为一个善意的瞬间原谅全世界。大学教会你最大的事：温柔不是软弱，是你对抗庸常的武器。别改，就带着这份天真出发。',
+  INTP: '你是宿舍里的人形百科全书。你为"为什么食堂阿姨打菜手会抖"写过三千字分析，为教授课件里的一个笔误准备了整套参考文献。你的世界由好奇心驱动，知识密度冠绝全班。只提醒一句：想清楚就动手，答案在行动里，不在头脑实验里。',
+  ESTP: '你是校园里的行动派闪电侠。想到什么干什么的典型：报名三分钟，冲进操场五分钟，放弃的理由都懒得找——因为已经有下一个目标了。你这四年摔过跤、翻过车，但绝没有白活过。世界终究是属于敢先动手的人的。',
+  ESFP: '你是行走的氛围担当。你在哪里，笑声就在哪里。班级聚会因为你才有了存在意义，连食堂阿姨都会给你多打一勺。有人说你不够深沉，但你用快乐证明了：把日子过得热气腾腾，本身就是一种了不起的能力。',
+  ENFP: '你是校园社交悍匪。开学两周认识半个学院，社团群里有你八个马甲。你的通讯录比电话本厚，你的点子比作业多。唯一的课题是：热情撒得太广，深耕得太少。挑一两件真正热爱的事，把悍匪的火力集中起来——你会是可怕的。',
+  ENTP: '你是辩论队的常驻刺客，学生会里的魔鬼提问者。你享受抬杠吗？不，你享受的是真理被抬出来的过程。教授又爱又恨你，同学又怕又服你。但记住：赢了辩论输掉朋友不划算，偶尔让世界赢一下，也是一种智慧。',
+  ESTJ: '你是天生的学生干部材料。作业催收、活动排班、聚餐AA，你管得明明白白。别人叫你"卷王"，你知道自己只是受不了混乱。四年下来你练出了最稀缺的能力：把事情做成。未来职场会为这份能力疯狂买单。',
+  ESFJ: '你是班级的暖心总管。班级群里@所有人的一定是你，记着全班生日的一定是你。你把"大家好才是真的好"刻进了DNA。有时你委屈：付出这么多，怎么没人看见？其实都看见了——只是他们习惯了你的好。学着撒撒娇，让别人也照顾你一次。',
+  ENFJ: '你是人群里天生的粘合剂和领队。小组作业你最会带节奏，室友吵架你是首席调解员，连老师都说"这事交给TA我放心"。你的天赋是看见每个人的闪光点并说出来。毕业后你会明白：能聚拢人心的人，走到哪里都不缺队友。',
+  ENTJ: '你是宿舍楼里的天生指挥官。别人还在纠结要不要做，你的PPT已经排到第三版了。你的大学像一场精密的战役：每个学期都有KPI，每个社团都留下你的制度遗产。唯一要修炼的是耐心——世界比你慢，但值得你等。'
+};
 
 const NPCS = {
   // 角色阵容随序章"视角性别"互换（id 固定不变，好感与结局条件经事件变体/condFemale 适配）：
@@ -72,29 +99,29 @@ const STORY_EVENTS = {
     { id: 'PROLOGUE_GENDER',
       text: '在踏入校门之前，最后一个问题——这段故事，你想以谁的视角去经历？（恋爱对象的性别与取向，由你的选择与心境自由定义，剧情结构不受影响。）',
       choices: [
-        { label: '男生视角', tag: '男生', setGender: 'male' },
-        { label: '女生视角', tag: '女生', setGender: 'female' }
+        { label: '男生视角', mbti: 'S', tag: '男生', setGender: 'male' },
+        { label: '女生视角', mbti: 'N', tag: '女生', setGender: 'female' }
       ]
     },
     { id: 'PROLOGUE_ORIGIN',
       text: '九月，你拖着行李箱站在大学校门口。阳光正好，新生们来来往往。你叫小明，18岁。在踏入校门之前，先告诉我——你来自哪里？',
       choices: [
-        { label: '大城市', tag: '大城市', effects: { money: 1000, social: 10 },
+        { label: '大城市', mbti: 'ES', tag: '大城市', effects: { money: 1000, social: 10 },
           npc: {}, resultText: '你见过世面，卡里的生活费也比别人厚实。' },
-        { label: '小县城', tag: '小县城', effects: { mood: 10, study: 5 },
+        { label: '小县城', mbti: 'SJ', tag: '小县城', effects: { mood: 10, study: 5 },
           resultText: '县城中学的题海战术，让你打下了扎实的基础。' },
-        { label: '农村', tag: '农村', effects: { health: 10, money: -500 }, flag: 'FLAG_HARDWORK',
+        { label: '农村', mbti: 'S', tag: '农村', effects: { health: 10, money: -500 }, flag: 'FLAG_HARDWORK',
           resultText: '你扛过锄头也扛得起行李，获得【吃苦耐劳】。' }
       ]
     },
     { id: 'PROLOGUE_MAJOR',
       text: '录取通知书上印着你的专业。未来四年的故事，将从这里开始。',
       choices: [
-        { label: '计算机', tag: '计算机' },
-        { label: '汉语言文学', tag: '汉语言文学' },
-        { label: '临床医学', tag: '临床医学' },
-        { label: '工商管理', tag: '工商管理' },
-        { label: '土木工程', tag: '土木工程' }
+        { label: '计算机', mbti: 'T', tag: '计算机' },
+        { label: '汉语言文学', mbti: 'N', tag: '汉语言文学' },
+        { label: '临床医学', mbti: 'SJ', tag: '临床医学' },
+        { label: '工商管理', mbti: 'EJ', tag: '工商管理' },
+        { label: '土木工程', mbti: 'S', tag: '土木工程' }
       ]
     }
   ],
@@ -109,26 +136,26 @@ const STORY_EVENTS = {
           { req: { gender: 'female' },
             text: '推开宿舍门，三个陌生女孩正在收拾东西。林晚桌上摆着《高等数学》，苏晴在群里发"今晚聚餐"，顾言戴着耳机打游戏。',
             choices: [
-              { label: '热情打招呼，主动帮忙', effects: { social: 10, mood: 5 },
+              { label: '热情打招呼，主动帮忙', mbti: 'E', effects: { social: 10, mood: 5 },
                 npc: { su: 15, lin: 5, gu: 5 }, flag: 'FLAG_DORM_BOND' },
-              { label: '默默收拾自己的床铺', effects: { study: 5, social: -5 },
+              { label: '默默收拾自己的床铺', mbti: 'I', effects: { study: 5, social: -5 },
                 npc: { lin: 10 }, flag: 'FLAG_QUIET_ALLY' },
-              { label: '拿出零食分给大家', effects: { money: -100, social: 15, mood: 5 },
+              { label: '拿出零食分给大家', mbti: 'ES', effects: { money: -100, social: 15, mood: 5 },
                 npc: { gu: 15, su: 10 }, flag: 'FLAG_SNACK_DIPLOMACY' },
-              { label: '不动声色，先观察一周', hidden: true, effects: { mood: 5 },
+              { label: '不动声色，先观察一周', mbti: 'I', hidden: true, effects: { mood: 5 },
                 flag: 'FLAG_OBSERVER', resultText: '你记住了谁爱干净、谁脾气急。这份观察，迟早派上用场。' }
             ]
           },
           { req: {},
             text: '推开宿舍门，三个陌生人正在收拾东西。李知远桌上摆着《高等数学》，陈嘉树在群里发"今晚聚餐"，周子航戴着耳机打游戏。',
             choices: [
-              { label: '热情打招呼，主动帮忙', effects: { social: 10, mood: 5 },
+              { label: '热情打招呼，主动帮忙', mbti: 'E', effects: { social: 10, mood: 5 },
                 npc: { chen: 15, li: 5, zhou: 5 }, flag: 'FLAG_DORM_BOND' },
-              { label: '默默收拾自己的床铺', effects: { study: 5, social: -5 },
+              { label: '默默收拾自己的床铺', mbti: 'I', effects: { study: 5, social: -5 },
                 npc: { li: 10 }, flag: 'FLAG_QUIET_ALLY' },
-              { label: '拿出零食分给大家', effects: { money: -100, social: 15, mood: 5 },
+              { label: '拿出零食分给大家', mbti: 'ES', effects: { money: -100, social: 15, mood: 5 },
                 npc: { zhou: 15, chen: 10 }, flag: 'FLAG_SNACK_DIPLOMACY' },
-              { label: '不动声色，先观察一周', hidden: true, effects: { mood: 5 },
+              { label: '不动声色，先观察一周', mbti: 'I', hidden: true, effects: { mood: 5 },
                 flag: 'FLAG_OBSERVER', resultText: '你记住了谁爱干净、谁脾气急。这份观察，迟早派上用场。' }
             ]
           }
@@ -136,17 +163,17 @@ const STORY_EVENTS = {
       },
       { id: 'E1_CLASS', text: '第一次班会，辅导员刘老师扫视全班："班委竞选，谁愿意站出来？"',
         choices: [
-          { label: '竞选班长', effects: { social: 15, study: 5 } },
-          { label: '竞选学习委员', effects: { study: 10, social: 5 } },
-          { label: '不参与，低头记笔记', effects: { mood: 5, social: -10 } }
+          { label: '竞选班长', mbti: 'EJ', effects: { social: 15, study: 5 } },
+          { label: '竞选学习委员', mbti: 'EJ', effects: { study: 10, social: 5 } },
+          { label: '不参与，低头记笔记', mbti: 'I', effects: { mood: 5, social: -10 } }
         ]
       },
       { id: 'E1_CLUB', text: '百团大战，社团招新的帐篷排满了林荫道。',
         choices: [
-          { label: '学生会', effects: { social: 15 }, flag: 'FLAG_CLUB_STUDENT' },
-          { label: '街舞社', effects: { social: 10, health: 10, mood: 10 }, flag: 'FLAG_CLUB_STREET' },
-          { label: '编程协会', effects: { study: 15, social: 5 }, flag: 'FLAG_CLUB_CODE' },
-          { label: '都不加，专心学习', effects: { study: 20, social: -10 } }
+          { label: '学生会', mbti: 'E', effects: { social: 15 }, flag: 'FLAG_CLUB_STUDENT' },
+          { label: '街舞社', mbti: 'E', effects: { social: 10, health: 10, mood: 10 }, flag: 'FLAG_CLUB_STREET' },
+          { label: '编程协会', mbti: 'I', effects: { study: 15, social: 5 }, flag: 'FLAG_CLUB_CODE' },
+          { label: '都不加，专心学习', mbti: 'IJ', effects: { study: 20, social: -10 } }
         ]
       },
       { id: 'E1_MATH',
@@ -154,9 +181,9 @@ const STORY_EVENTS = {
           { req: { attrsBelow: { study: 60 } },
             text: '高数期中，你考了58分，差一点及格。看着卷子，你决定：',
             choices: [
-              { label: '找学霸请教', effects: { study: 10, social: 5 }, npc: { li: 5 } },
-              { label: '自己死磕', effects: { study: 5, health: -5, mood: -5 } },
-              { label: '摆烂', effects: { mood: 10, study: -10 } }
+              { label: '找学霸请教', mbti: 'E', effects: { study: 10, social: 5 }, npc: { li: 5 } },
+              { label: '自己死磕', mbti: 'I', effects: { study: 5, health: -5, mood: -5 } },
+              { label: '摆烂', mbti: 'P', effects: { mood: 10, study: -10 } }
             ]
           },
           { req: {}, text: '高数期中，你稳稳过了及格线。李知远瞥了一眼你的卷子，难得地点了点头。', choices: [] }
@@ -164,9 +191,9 @@ const STORY_EVENTS = {
       },
       { id: 'E1_DOUBLE11', text: '双十一到了，购物车里堆满了想要的东西。凌晨的尾款人，是你吗？',
         choices: [
-          { label: '跟着买', effects: { money: -500, mood: 10 } },
-          { label: '只买必需品', effects: { money: -100, mood: 5 } },
-          { label: '倒卖赚差价', effects: { money: 300, social: 5, study: -5 } }
+          { label: '跟着买', mbti: 'P', effects: { money: -500, mood: 10 } },
+          { label: '只买必需品', mbti: 'S', effects: { money: -100, mood: 5 } },
+          { label: '倒卖赚差价', mbti: 'ST', effects: { money: 300, social: 5, study: -5 } }
         ]
       }
     ],
@@ -177,26 +204,26 @@ const STORY_EVENTS = {
           { req: { gender: 'female' },
             text: '新学期，校园里流传着几个名字：街舞社那位笑容很燃的陈嘉树，小组作业里一边打游戏一边稳过答辩的周子航，还有图书馆老位置上安安静静的李知远。心动无关性别与取向——你想去认识谁？',
             choices: [
-              { label: '去街舞社看排练', goto: 'E2_LOVE_SU' },
-              { label: '参加跨专业小组作业', goto: 'E2_LOVE_GU' },
-              { label: '照常去图书馆自习', goto: 'E2_LOVE_LIN' }
+              { label: '去街舞社看排练', mbti: 'E', goto: 'E2_LOVE_SU' },
+              { label: '参加跨专业小组作业', mbti: 'E', goto: 'E2_LOVE_GU' },
+              { label: '照常去图书馆自习', mbti: 'I', goto: 'E2_LOVE_LIN' }
             ]
           },
           { req: {},
             text: '新学期，校园里流传着几个名字：街舞社那位笑容很燃的苏晴，工科楼小组作业里靠谱到发光的顾言，还有图书馆老位置上安安静静的林晚。心动无关性别与取向——你想去认识谁？',
             choices: [
-              { label: '去街舞社看排练', goto: 'E2_LOVE_SU' },
-              { label: '参加跨专业小组作业', goto: 'E2_LOVE_GU' },
-              { label: '照常去图书馆自习', goto: 'E2_LOVE_LIN' }
+              { label: '去街舞社看排练', mbti: 'E', goto: 'E2_LOVE_SU' },
+              { label: '参加跨专业小组作业', mbti: 'E', goto: 'E2_LOVE_GU' },
+              { label: '照常去图书馆自习', mbti: 'I', goto: 'E2_LOVE_LIN' }
             ]
           }
         ]
       },
       { id: 'E2_PARTTIME', text: '校园墙上贴满了兼职广告：发传单、家教、餐厅帮工……你的钱包有点瘦。',
         choices: [
-          { label: '发传单', effects: { money: 800, health: -10, study: -5 } },
-          { label: '不去，学业要紧', effects: { study: 5 } },
-          { label: '找家教', requires: { attrs: { study: 60 } },
+          { label: '发传单', mbti: 'S', effects: { money: 800, health: -10, study: -5 } },
+          { label: '不去，学业要紧', mbti: 'J', effects: { study: 5 } },
+          { label: '找家教', mbti: 'S', requires: { attrs: { study: 60 } },
             effects: { money: 1500, study: 5, social: 5 } }
         ]
       },
@@ -205,21 +232,21 @@ const STORY_EVENTS = {
           { req: { flags: ['FLAG_GRUDGE'] },
             text: '积攒了整个学期的怨气，在这一晚爆发了。室友又一次半夜开黑外放，你猛地坐了起来。',
             choices: [
-              { label: '摊牌，把话说明白', effects: { social: 5, mood: 10 }, flag: 'FLAG_DORM_BOND' },
-              { label: '申请搬宿舍', effects: { social: -15, mood: 5 } },
-              { label: '各退一步，道歉言和', effects: { mood: 5 }, npc: { li: 5, chen: 5, zhou: 5 } }
+              { label: '摊牌，把话说明白', mbti: 'T', effects: { social: 5, mood: 10 }, flag: 'FLAG_DORM_BOND' },
+              { label: '申请搬宿舍', mbti: 'T', effects: { social: -15, mood: 5 } },
+              { label: '各退一步，道歉言和', mbti: 'F', effects: { mood: 5 }, npc: { li: 5, chen: 5, zhou: 5 } }
             ]
           },
           { req: {},
             text: '凌晨两点，室友A戴着耳机打游戏，笑声却穿透了床帘。你被吵醒了。',
             choices: [
-              { label: '直接吵架', effects: { social: -10, mood: -10 } },
-              { label: '委婉提醒', effects: { social: 5, mood: 5 },
+              { label: '直接吵架', mbti: 'P', effects: { social: -10, mood: -10 } },
+              { label: '委婉提醒', mbti: 'T', effects: { social: 5, mood: 5 },
                 npc: { chen: 5, li: 5, zhou: 5 },
                 resultText: '对方不好意思地关了麦。全宿舍的空气都清新了。' },
-              { label: '戴耳塞忍了', effects: { mood: -5, health: -5 }, flag: 'FLAG_GRUDGE' },
-              { label: '找辅导员', effects: { social: -5 }, npc: { li: -5 } },
-              { label: '干脆开个宿舍夜谈', hidden: true, requires: { any: [ { flags: ['FLAG_DORM_BOND'] }, { npc: { chen: 40 } } ] },
+              { label: '戴耳塞忍了', mbti: 'I', effects: { mood: -5, health: -5 }, flag: 'FLAG_GRUDGE' },
+              { label: '找辅导员', mbti: 'T', effects: { social: -5 }, npc: { li: -5 } },
+              { label: '干脆开个宿舍夜谈', mbti: 'E', hidden: true, requires: { any: [ { flags: ['FLAG_DORM_BOND'] }, { npc: { chen: 40 } } ] },
                 effects: { mood: 10, health: 5 }, npc: { li: 10, chen: 10, zhou: 10 }, flag: 'FLAG_FOUR_FRIENDS',
                 resultText: '那晚你们聊到凌晨四点。从那以后，你们不再只是室友——是【四人帮】。' }
             ]
@@ -228,10 +255,10 @@ const STORY_EVENTS = {
       },
       { id: 'E2_TRANSFER', text: '教务处贴出转专业通知。你盯着那行字，心里翻起了浪。',
         choices: [
-          { label: '申请转专业', requires: { attrs: { study: 75 } },
+          { label: '申请转专业', mbti: 'N', requires: { attrs: { study: 75 } },
             effects: { study: -20, mood: 15 } },
-          { label: '忍着继续学', effects: { mood: -10 } },
-          { label: '辅修第二专业', requires: { attrs: { money: 1000 } },
+          { label: '忍着继续学', mbti: 'J', effects: { mood: -10 } },
+          { label: '辅修第二专业', mbti: 'NJ', requires: { attrs: { money: 1000 } },
             effects: { study: 10, health: -10, money: -1000 } }
         ]
       }
@@ -240,15 +267,15 @@ const STORY_EVENTS = {
     3: [
       { id: 'E3_CET', text: '四六级报名表发下来了。教室里响起此起彼伏的叹气声。',
         choices: [
-          { label: '认真备考', outcomes: [
+          { label: '认真备考', mbti: 'J', outcomes: [
               { chance: 0.7, effects: { study: 15 }, resultText: '成绩下来，高分通过。听力里的每个单词都认识你。' },
               { effects: { study: 10 }, resultText: '压线通过，有惊无险。' }
             ], effects: { study: 10 } },
-          { label: '裸考', outcomes: [
+          { label: '裸考', mbti: 'P', outcomes: [
               { chance: 0.4, effects: { study: 5, mood: 10 }, resultText: '居然过了！玄学护体。' },
               { effects: { study: -5, mood: -10 }, resultText: '差3分。下次一定。' }
             ] },
-          { label: '不考了', resultText: '你把报名表折成纸飞机，放飞了。' }
+          { label: '不考了', mbti: 'P', resultText: '你把报名表折成纸飞机，放飞了。' }
         ]
       },
       { id: 'E3_LOVEDATE',
@@ -256,10 +283,10 @@ const STORY_EVENTS = {
           { req: { attrs: { love: 20 } },
             text: 'TA发来消息："周末有空吗？想出去走走。"',
             choices: [
-              { label: '去游乐园', requires: { attrs: { money: 300 } },
+              { label: '去游乐园', mbti: 'S', requires: { attrs: { money: 300 } },
                 effects: { money: -300, love: 20, mood: 15, loveNpc: 15 } },
-              { label: '图书馆学习', effects: { love: 10, study: 10, loveNpc: 10 } },
-              { label: '放鸽子', effects: { love: -20, mood: -10, loveNpc: -15 } }
+              { label: '图书馆学习', mbti: 'IJ', effects: { love: 10, study: 10, loveNpc: 10 } },
+              { label: '放鸽子', mbti: 'P', effects: { love: -20, mood: -10, loveNpc: -15 } }
             ]
           },
           { req: {}, text: '这个学期，感情线一片平静。你把精力都放在了别处。', choices: [] }
@@ -267,26 +294,26 @@ const STORY_EVENTS = {
       },
       { id: 'E3_STARTUP', text: '创业学长赵启明找到你："校园外卖这盘子，缺个靠谱的合伙人。入伙吗？"',
         choices: [
-          { label: '加入', requires: { attrs: { money: 1000 } },
+          { label: '加入', mbti: 'E', requires: { attrs: { money: 1000 } },
             outcomes: [
               { chance: 0.5, effects: { money: 1500, social: 10, study: -10 }, resultText: '外卖生意火爆，你分到了第一桶金！' },
               { effects: { money: -500, mood: -10 }, flag: 'FLAG_DEBT', resultText: '订单惨淡，亏了。你背上了债。' }
             ],
             effects: { money: -1000, study: -10, social: 10 } },
-          { label: '拒绝', effects: { study: 5 }, npc: { zhao: -5 } },
-          { label: '只投钱不参与', requires: { attrs: { money: 500 } },
+          { label: '拒绝', mbti: 'T', effects: { study: 5 }, npc: { zhao: -5 } },
+          { label: '只投钱不参与', mbti: 'S', requires: { attrs: { money: 500 } },
             outcomes: [
               { chance: 0.5, effects: { money: 800 }, resultText: '躺赚。赵启明够意思。' },
               { effects: { mood: -10, flag: 'FLAG_DEBT' }, resultText: '血本无归。你的钱打了水漂。' }
             ],
             effects: { money: -500 } },
-          { label: '拉陈嘉树合伙', requires: { npc: { chen: 50 } },
+          { label: '拉陈嘉树合伙', mbti: 'E', requires: { npc: { chen: 50 } },
             outcomes: [
               { chance: 0.7, effects: { money: 1200, social: 10 }, flag: 'FLAG_CAMPUS_LEGEND', resultText: '你和陈嘉树把生意做成了校园传说！' },
               { effects: { mood: -10, flag: 'FLAG_DEBT' }, resultText: '创业失败，但好兄弟不怪你。' }
             ],
             effects: { money: -500 }, npc: { chen: 10 } },
-          { label: '听王教授劝退', requires: { npc: { wang: 50 } },
+          { label: '听王教授劝退', mbti: 'T', requires: { npc: { wang: 50 } },
             effects: { study: 10 }, resultText: '"年轻人，先把本事练扎实。"你听了劝，避开了一个大坑。' }
         ]
       },
@@ -304,9 +331,9 @@ const STORY_EVENTS = {
     4: [
       { id: 'E4_MAJOR', text: '专业分流通知下达。同一个专业，从此走向不同的方向。',
         choices: [
-          { label: '选热门方向', effects: { study: 10 } },
-          { label: '选自己感兴趣的方向', effects: { mood: 10, study: 5 } },
-          { label: '随大流', resultText: '大家去哪你去哪，倒也省心。' }
+          { label: '选热门方向', mbti: 'S', effects: { study: 10 } },
+          { label: '选自己感兴趣的方向', mbti: 'N', effects: { mood: 10, study: 5 } },
+          { label: '随大流', mbti: 'S', resultText: '大家去哪你去哪，倒也省心。' }
         ]
       },
       { id: 'E4_LOVECRISIS',
@@ -314,9 +341,9 @@ const STORY_EVENTS = {
           { req: { attrs: { love: 40 } },
             text: '一场没有硝烟的战争在你们之间爆发了。冷战第三天。',
             choices: [
-              { label: '主动道歉', effects: { love: 10, mood: -5, loveNpc: 10 } },
-              { label: '继续冷战', effects: { love: -15, mood: -10, loveNpc: -10 } },
-              { label: '分手', effects: { mood: -20, social: 5 }, flag: 'FLAG_SINGLE', closeDating: true,
+              { label: '主动道歉', mbti: 'F', effects: { love: 10, mood: -5, loveNpc: 10 } },
+              { label: '继续冷战', mbti: 'T', effects: { love: -15, mood: -10, loveNpc: -10 } },
+              { label: '分手', mbti: 'T', effects: { mood: -20, social: 5 }, flag: 'FLAG_SINGLE', closeDating: true,
                 resultText: '恋爱值归零。你恢复了单身，把更多时间还给了自己。' }
             ]
           },
@@ -325,8 +352,8 @@ const STORY_EVENTS = {
       },
       { id: 'E4_LAB', text: '王教授在课后叫住你："我实验室还缺人手，你有兴趣吗？"',
         choices: [
-          { label: '加入实验室', effects: { study: 15, health: -10 }, npc: { wang: 20, gu: 10 } },
-          { label: '婉拒', effects: { mood: 5 } }
+          { label: '加入实验室', mbti: 'I', effects: { study: 15, health: -10 }, npc: { wang: 20, gu: 10 } },
+          { label: '婉拒', mbti: 'I', effects: { mood: 5 } }
         ]
       }
     ],
@@ -334,23 +361,23 @@ const STORY_EVENTS = {
     5: [
       { id: 'E5_FUTURE', text: '大三了。保研、考研、就业、考公、创业……每条路都有人在走。你在笔记本上写下：我的未来。',
         choices: [
-          { label: '全力考研', requires: { attrs: { study: 70 } },
+          { label: '全力考研', mbti: 'J', requires: { attrs: { study: 70 } },
             effects: { study: 20, health: -10, mood: -10 }, flag: 'FLAG_PATH_GRADUATE' },
-          { label: '直通就业', requires: { attrs: { social: 50 } },
+          { label: '直通就业', mbti: 'ES', requires: { attrs: { social: 50 } },
             effects: { social: 10 }, flag: 'FLAG_PATH_JOB' },
-          { label: '备考公务员', requires: { attrs: { study: 60 } },
+          { label: '备考公务员', mbti: 'J', requires: { attrs: { study: 60 } },
             effects: { study: 10, mood: -5 }, flag: 'FLAG_PATH_CIVIL' },
-          { label: '先躺平再说', effects: { mood: 10 }, flag: 'FLAG_PATH_LIE',
+          { label: '先躺平再说', mbti: 'P', effects: { mood: 10 }, flag: 'FLAG_PATH_LIE',
             resultText: '你瘫在床上刷了三天手机。快乐是真的，焦虑也是真的。' },
-          { label: '听TA的建议', requires: { dating: true },
+          { label: '听TA的建议', mbti: 'F', requires: { dating: true },
             effects: { mood: 10, love: 10, loveNpc: 5 } },
-          { label: '跟着赵启明创业', requires: { startup: 20 },
+          { label: '跟着赵启明创业', mbti: 'EN', requires: { startup: 20 },
             outcomes: [
               { chance: 0.5, effects: { money: 2000, social: 10 }, resultText: '项目起来了！你的名字开始在小圈子里流传。' },
               { effects: { money: -1000, mood: -15 }, flag: 'FLAG_DEBT', resultText: '又黄了。创业路上尸横遍野。' }
             ],
             effects: { social: 5, study: -10 } },
-          { label: '做自媒体', hidden: true, requires: { attrs: { social: 70 } },
+          { label: '做自媒体', mbti: 'N', hidden: true, requires: { attrs: { social: 70 } },
             effects: { social: 10, mood: 5 }, flag: 'FLAG_SELF_MEDIA',
             resultText: '你开了账号，镜头前磕磕绊绊，但第一条视频小火了一把。' }
         ]
@@ -360,16 +387,16 @@ const STORY_EVENTS = {
           { req: { flags: ['FLAG_PATH_JOB'] },
             text: '秋招开始了。招聘会上人山人海，你攥着一沓简历，深吸一口气。',
             choices: [
-              { label: '投大厂', requires: { attrs: { study: 80 } },
+              { label: '投大厂', mbti: 'E', requires: { attrs: { study: 80 } },
                 outcomes: [
                   { chance: 0.7, effects: { money: 2000, social: 10, mood: 15 }, resultText: '大厂offer到手！你在朋友圈只发了两个字：上岸。' },
                   { effects: { mood: -10, study: 5 }, resultText: '三面被刷。但面试官记住了你。' }
                 ] },
-              { label: '投中小企业', outcomes: [
+              { label: '投中小企业', mbti: 'S', outcomes: [
                   { chance: 0.6, effects: { money: 1000, mood: 10 }, resultText: '拿到两个offer，虽然不是大厂，但平台不错。' },
                   { effects: { mood: -5 }, resultText: '还在等回复。你决定继续海投。' }
                 ] },
-              { label: '回家乡发展', effects: { mood: 10, money: -200 }, resultText: '家乡的企业向你伸出了橄榄枝。离妈妈近一点，也挺好。' }
+              { label: '回家乡发展', mbti: 'F', effects: { mood: 10, money: -200 }, resultText: '家乡的企业向你伸出了橄榄枝。离妈妈近一点，也挺好。' }
             ]
           },
           { req: {}, text: '别人在秋招里奔波，你按自己的节奏，走着自己的路。', choices: [] }
@@ -380,9 +407,9 @@ const STORY_EVENTS = {
           { req: { attrs: { love: 60 } },
             text: '"我妈想见见你。"TA说这话时，耳朵有点红。',
             choices: [
-              { label: '去', requires: { attrs: { money: 500 } },
+              { label: '去', mbti: 'F', requires: { attrs: { money: 500 } },
                 effects: { love: 20, money: -500, mood: 10, loveNpc: 15 } },
-              { label: '再等等', effects: { love: -10, loveNpc: -5 },
+              { label: '再等等', mbti: 'T', effects: { love: -10, loveNpc: -5 },
                 resultText: 'TA有点失落，但还是说了句"好，听你的"。' }
             ]
           },
@@ -394,24 +421,24 @@ const STORY_EVENTS = {
     6: [
       { id: 'E6_THESIS', text: '毕业论文开题。选题表上密密麻麻，你的光标在空白文档上闪烁。',
         choices: [
-          { label: '认真准备开题', effects: { study: 15 } },
-          { label: '糊弄过去', effects: { study: -10, mood: 5 },
+          { label: '认真准备开题', mbti: 'J', effects: { study: 15 } },
+          { label: '糊弄过去', mbti: 'P', effects: { study: -10, mood: 5 },
             resultText: '开题报告被打回三次。王教授的沉默比批评更可怕。' }
         ]
       },
       { id: 'E6_INTERN', text: '实习季。你收到了三种邀请：大城市的、家门口的，和被窝的。',
         choices: [
-          { label: '去大城市实习', requires: { attrs: { money: 2000 } },
+          { label: '去大城市实习', mbti: 'N', requires: { attrs: { money: 2000 } },
             effects: { money: -2000, study: 10, social: 10 } },
-          { label: '本地实习', effects: { money: 500, study: 5 } },
-          { label: '不实习', effects: { mood: 10 } }
+          { label: '本地实习', mbti: 'S', effects: { money: 500, study: 5 } },
+          { label: '不实习', mbti: 'P', effects: { mood: 10 } }
         ]
       },
       { id: 'E6_TRIP', text: '毕业旅行的群里炸开了锅。有人晒机票，有人发攻略，@了你三遍。',
         choices: [
-          { label: '去！', requires: { attrs: { money: 1500 } },
+          { label: '去！', mbti: 'E', requires: { attrs: { money: 1500 } },
             effects: { money: -1500, mood: 30, social: 20 }, flag: 'FLAG_GRAD_TRIP' },
-          { label: '算了，穷', effects: { mood: -5 } }
+          { label: '算了，穷', mbti: 'S', effects: { mood: -5 } }
         ]
       }
     ],
@@ -430,18 +457,18 @@ const STORY_EVENTS = {
           { req: {},
             text: '答辩危机。评委的眉头拧成了结："这部分数据，你自己能解释吗？"你卡壳了。',
             choices: [
-              { label: '求助王教授', requires: { npc: { wang: 60 } },
+              { label: '求助王教授', mbti: 'T', requires: { npc: { wang: 60 } },
                 effects: { study: 10, mood: 5 }, resultText: '王教授替你争取到了二次答辩的机会。这一次，你赢了。' },
-              { label: '求助李知远', requires: { npc: { li: 50 } },
+              { label: '求助李知远', mbti: 'J', requires: { npc: { li: 50 } },
                 effects: { study: 10 }, resultText: '李知远熬了一晚陪你改PPT："就这一次，别再卷不动了还硬卷。"' },
-              { label: '求助顾言', requires: { npc: { gu: 50 } },
+              { label: '求助顾言', mbti: 'E', requires: { npc: { gu: 50 } },
                 effects: { study: 10 }, resultText: '顾言用一晚上把你的数据模型理顺了："下次早点说。"' },
-              { label: '熬夜自救', effects: { health: -15, study: 10 },
+              { label: '熬夜自救', mbti: 'I', effects: { health: -15, study: 10 },
                 outcomes: [
                   { chance: 0.5, effects: { mood: 10 }, resultText: '压着deadline交上了修改稿。过了！' },
                   { effects: { mood: -15 }, resultText: '还是没过。延毕的阴影笼罩下来。' }
                 ] },
-              { label: '摆烂', effects: { mood: 5 },
+              { label: '摆烂', mbti: 'P', effects: { mood: 5 },
                 resultText: '你放弃了挣扎。延毕，大概率了。' }
             ]
           }
@@ -462,17 +489,17 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '街舞社排练结束，陈嘉树把水递给你，笑得一脸灿烂："新来的？帮个忙搬下音箱，管饭！"',
           choices: [
-            { label: '一起搬并留下排练', effects: { health: 5, social: 10, love: 10 }, npc: { chen: 15 }, setDating: 'chen' },
-            { label: '帮忙但婉拒加入', effects: { social: 5 }, npc: { chen: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'chen' },
-            { label: '找借口离开', npc: { chen: -5 }, closeDating: true }
+            { label: '一起搬并留下排练', mbti: 'E', effects: { health: 5, social: 10, love: 10 }, npc: { chen: 15 }, setDating: 'chen' },
+            { label: '帮忙但婉拒加入', mbti: 'T', effects: { social: 5 }, npc: { chen: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'chen' },
+            { label: '找借口离开', mbti: 'I', npc: { chen: -5 }, closeDating: true }
           ]
         },
         { req: {},
           text: '街舞社排练结束，苏晴把水递给你："新来的？帮个忙搬下音箱。"',
           choices: [
-            { label: '一起搬并留下排练', effects: { health: 5, social: 10, love: 10 }, npc: { su: 15 }, setDating: 'su' },
-            { label: '帮忙但婉拒加入', effects: { social: 5 }, npc: { su: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'su' },
-            { label: '找借口离开', npc: { su: -5 }, closeDating: true }
+            { label: '一起搬并留下排练', mbti: 'E', effects: { health: 5, social: 10, love: 10 }, npc: { su: 15 }, setDating: 'su' },
+            { label: '帮忙但婉拒加入', mbti: 'T', effects: { social: 5 }, npc: { su: 10 }, flag: 'FLAG_BOUNDARY', setDating: 'su' },
+            { label: '找借口离开', mbti: 'I', npc: { su: -5 }, closeDating: true }
           ]
         }
       ]
@@ -482,17 +509,17 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '小组作业分组，周子航转着笔打量你："组队吗？你写文献综述，我负责汇报演讲——顺便请全组喝奶茶。"',
           choices: [
-            { label: '答应组队并按时交付', effects: { study: 10, love: 10 }, npc: { zhou: 10 }, setDating: 'zhou' },
-            { label: '讨价还价：奶茶加双份', effects: { study: 5, social: 5 }, npc: { zhou: 15 }, setDating: 'zhou' },
-            { label: '婉拒，自己单干', effects: { study: -5 }, npc: { zhou: -10 }, closeDating: true }
+            { label: '答应组队并按时交付', mbti: 'J', effects: { study: 10, love: 10 }, npc: { zhou: 10 }, setDating: 'zhou' },
+            { label: '讨价还价：奶茶加双份', mbti: 'T', effects: { study: 5, social: 5 }, npc: { zhou: 15 }, setDating: 'zhou' },
+            { label: '婉拒，自己单干', mbti: 'I', effects: { study: -5 }, npc: { zhou: -10 }, closeDating: true }
           ]
         },
         { req: {},
           text: '小组作业分组，顾言看了你一眼："你写文献综述，我建模，可以吗？"',
           choices: [
-            { label: '主动承担并按时交付', effects: { study: 10, love: 10 }, npc: { gu: 10 }, setDating: 'gu' },
-            { label: '提出重新分工', effects: { study: 5, social: 5 }, npc: { gu: 15 }, setDating: 'gu' },
-            { label: '划水', effects: { study: -5 }, npc: { gu: -10 }, closeDating: true }
+            { label: '主动承担并按时交付', mbti: 'J', effects: { study: 10, love: 10 }, npc: { gu: 10 }, setDating: 'gu' },
+            { label: '提出重新分工', mbti: 'T', effects: { study: 5, social: 5 }, npc: { gu: 15 }, setDating: 'gu' },
+            { label: '划水', mbti: 'P', effects: { study: -5 }, npc: { gu: -10 }, closeDating: true }
           ]
         }
       ]
@@ -502,19 +529,19 @@ const STORY_EVENTS = {
         { req: { gender: 'female' },
           text: '图书馆里，你常坐的位置对面，李知远合上书——他发现你们看的是同一本《百年孤独》。',
           choices: [
-            { label: '主动借笔搭话', effects: { social: 5, love: 10 }, npc: { li: 10 }, setDating: 'li' },
-            { label: '留纸条"第137页很妙"', requires: { attrs: { mood: 50 } },
+            { label: '主动借笔搭话', mbti: 'E', effects: { social: 5, love: 10 }, npc: { li: 10 }, setDating: 'li' },
+            { label: '留纸条"第137页很妙"', mbti: 'N', requires: { attrs: { mood: 50 } },
               effects: { love: 15 }, npc: { li: 15 }, flag: 'FLAG_TEXT_FRIEND', setDating: 'li' },
-            { label: '不打扰，继续看书', effects: { mood: 5, study: 5 }, npc: { li: 5 }, setDating: 'li' }
+            { label: '不打扰，继续看书', mbti: 'I', effects: { mood: 5, study: 5 }, npc: { li: 5 }, setDating: 'li' }
           ]
         },
         { req: {},
           text: '图书馆里，你常坐的位置对面，林晚合上书——她发现你们看的是同一本《百年孤独》。',
           choices: [
-            { label: '主动借笔搭话', effects: { social: 5, love: 10 }, npc: { lin: 10 }, setDating: 'lin' },
-            { label: '留纸条"第137页很妙"', requires: { attrs: { mood: 50 } },
+            { label: '主动借笔搭话', mbti: 'E', effects: { social: 5, love: 10 }, npc: { lin: 10 }, setDating: 'lin' },
+            { label: '留纸条"第137页很妙"', mbti: 'N', requires: { attrs: { mood: 50 } },
               effects: { love: 15 }, npc: { lin: 15 }, flag: 'FLAG_TEXT_FRIEND', setDating: 'lin' },
-            { label: '不打扰，继续看书', effects: { mood: 5, study: 5 }, npc: { lin: 5 }, setDating: 'lin' }
+            { label: '不打扰，继续看书', mbti: 'I', effects: { mood: 5, study: 5 }, npc: { lin: 5 }, setDating: 'lin' }
           ]
         }
       ]
@@ -530,35 +557,35 @@ const VACATIONS = {
     { id: 'VAC_WINTER',
       text: '寒假到了。大年三十，亲戚们围坐一桌，目光齐刷刷转向你："大学怎么样啊？谈对象没？"',
       choices: [
-        { label: '吹嘘一番', effects: { mood: 5 },
+        { label: '吹嘘一番', mbti: 'E', effects: { mood: 5 },
           resultText: '你把小挫折说成了传奇。爽是一时的，年后还得圆回来。' },
-        { label: '实话实说', effects: { mood: -5, money: 500 },
+        { label: '实话实说', mbti: 'T', effects: { mood: -5, money: 500 },
           resultText: '你的坦诚让舅舅多塞了个红包："实在孩子，拿去买好吃的。"' },
-        { label: '转移话题', effects: { social: 5, mood: 5 } }
+        { label: '转移话题', mbti: 'P', effects: { social: 5, mood: 5 } }
       ]
     },
     { id: 'VAC_WINTER_CAMPUS',
       text: '这个寒假你选择留校。校园安静得能听见雪落的声音，食堂只剩一个窗口开着。',
       choices: [
-        { label: '泡图书馆预习下学期', effects: { study: 10, mood: -5 } },
-        { label: '接一份寒假勤工俭学', effects: { money: 800, health: -5 } },
-        { label: '约同样留校的同学跨年', effects: { social: 10, mood: 10 } }
+        { label: '泡图书馆预习下学期', mbti: 'J', effects: { study: 10, mood: -5 } },
+        { label: '接一份寒假勤工俭学', mbti: 'S', effects: { money: 800, health: -5 } },
+        { label: '约同样留校的同学跨年', mbti: 'E', effects: { social: 10, mood: 10 } }
       ]
     },
     { id: 'VAC_WINTER_TRIP',
       text: '高中老友一通电话打过来："出来玩几天？"你翻出压箱底的背包，来了一场说走就走的短途旅行。',
       choices: [
-        { label: '和老友去邻市看雪', effects: { money: -400, mood: 15, social: 10 } },
-        { label: '在家陪爸妈置办年货', effects: { mood: 10, health: 5 } },
-        { label: '哪儿也不去，补觉十天', effects: { health: 10, mood: 5, study: -5 } }
+        { label: '和老友去邻市看雪', mbti: 'E', effects: { money: -400, mood: 15, social: 10 } },
+        { label: '在家陪爸妈置办年货', mbti: 'F', effects: { mood: 10, health: 5 } },
+        { label: '哪儿也不去，补觉十天', mbti: 'I', effects: { health: 10, mood: 5, study: -5 } }
       ]
     },
     { id: 'VAC_WINTER_REUNION',
       text: '高中同学会如约而至。有人保研，有人创业，有人晒出了婚戒。老班长举着杯走过来："你呢？最近怎么样？"',
       choices: [
-        { label: '大方聊聊近况', effects: { social: 10, mood: 5 } },
-        { label: '低调喝酒，听大家说', effects: { mood: 5 } },
-        { label: '提前溜走，只约高中同桌', effects: { mood: 10, social: 5 } }
+        { label: '大方聊聊近况', mbti: 'E', effects: { social: 10, mood: 5 } },
+        { label: '低调喝酒，听大家说', mbti: 'I', effects: { mood: 5 } },
+        { label: '提前溜走，只约高中同桌', mbti: 'I', effects: { mood: 10, social: 5 } }
       ]
     }
   ],
@@ -566,19 +593,19 @@ const VACATIONS = {
     { id: 'VAC_SUMMER',
       text: '暑假来了。这个近两个月的空白，你想怎么填？',
       choices: [
-        { label: '去山区支教', effects: { social: 15, mood: 15, money: -500 } },
-        { label: '找份实习', effects: { study: 10, money: 1000, social: 5 } },
-        { label: '宅家躺平', effects: { mood: 20, health: -10, study: -10 } }
+        { label: '去山区支教', mbti: 'F', effects: { social: 15, mood: 15, money: -500 } },
+        { label: '找份实习', mbti: 'S', effects: { study: 10, money: 1000, social: 5 } },
+        { label: '宅家躺平', mbti: 'P', effects: { mood: 20, health: -10, study: -10 } }
       ]
     },
     { id: 'VAC_SUMMER_DRIVE',
       text: '暑假过半，你决定给平淡的日子加点火花。',
       choices: [
-        { label: '报驾校，冲刺科目二', effects: { money: -800, health: 5, mood: 10 } },
-        { label: '跟老师做暑期项目', requires: { npc: { wang: 30 } },
+        { label: '报驾校，冲刺科目二', mbti: 'S', effects: { money: -800, health: 5, mood: 10 } },
+        { label: '跟老师做暑期项目', mbti: 'I', requires: { npc: { wang: 30 } },
           effects: { study: 15, social: 5 }, npc: { wang: 10 },
           resultText: '王教授把你的名字写进了项目组名单。' },
-        { label: '摆摊卖冰粉练胆子', effects: { money: 600, social: 10, study: -5 } }
+        { label: '摆摊卖冰粉练胆子', mbti: 'ES', effects: { money: 600, social: 10, study: -5 } }
       ]
     }
   ]
@@ -590,58 +617,58 @@ const RANDOM_EVENTS = [
   { id: 'R_WALLET', name: '捡到钱包',
     text: '在食堂门口，你捡到一个鼓鼓的钱包。里面有现金和一张学生卡。',
     choices: [
-      { label: '交给失物招领处', effects: { mood: 10, social: 5 } },
-      { label: '昧下来', effects: { money: 500, mood: -10 } }
+      { label: '交给失物招领处', mbti: 'T', effects: { mood: 10, social: 5 } },
+      { label: '昧下来', mbti: 'S', effects: { money: 500, mood: -10 } }
     ]
   },
   { id: 'R_BUG', name: '食堂虫子',
     text: '食堂的番茄炒蛋里，你扒拉出一条蛋白质含量超标的加餐。',
     choices: [
-      { label: '拍照投诉', effects: { social: 5, mood: 5 } },
-      { label: '忍了，挑出去接着吃', effects: { mood: -5 } }
+      { label: '拍照投诉', mbti: 'T', effects: { social: 5, mood: 5 } },
+      { label: '忍了，挑出去接着吃', mbti: 'I', effects: { mood: -5 } }
     ]
   },
   { id: 'R_CONFESSION', name: '被表白',
     text: '一个你只说过三句话的同学，在宿舍楼下拦住了你："我喜欢你很久了。"',
     choices: [
-      { label: '接受', effects: { love: 30, mood: 10 } },
-      { label: '婉拒', effects: { mood: 5 } }
+      { label: '接受', mbti: 'F', effects: { love: 30, mood: 10 } },
+      { label: '婉拒', mbti: 'T', effects: { mood: 5 } }
     ]
   },
   { id: 'R_BLACKOUT', name: '宿舍停电',
     text: '整栋楼突然停电。黑暗里，此起彼伏的欢呼声响了起来。',
     choices: [
-      { label: '摸黑夜聊', effects: { social: 10, mood: 5 } },
-      { label: '早睡', effects: { health: 5 } }
+      { label: '摸黑夜聊', mbti: 'E', effects: { social: 10, mood: 5 } },
+      { label: '早睡', mbti: 'J', effects: { health: 5 } }
     ]
   },
   { id: 'R_ROLLCALL', name: '老师点名',
     text: '早八的课，你睡过了头。手机里室友发来消息：老师在点名！',
     choices: [
-      { label: '狂奔赶到教室', effects: { study: 5, health: -5 } },
-      { label: '让室友代答到', effects: { study: -5, mood: -5 } }
+      { label: '狂奔赶到教室', mbti: 'J', effects: { study: 5, health: -5 } },
+      { label: '让室友代答到', mbti: 'P', effects: { study: -5, mood: -5 } }
     ]
   },
   { id: 'R_MINORDIGREE', name: '双学位宣讲',
     text: '双学位宣讲会的海报贴满了公告栏。"多一个学位，多一条路。"',
     choices: [
-      { label: '报名', effects: { study: 10, health: -10 } },
-      { label: '听听就走', effects: { study: 2 } }
+      { label: '报名', mbti: 'J', effects: { study: 10, health: -10 } },
+      { label: '听听就走', mbti: 'P', effects: { study: 2 } }
     ]
   },
   { id: 'R_LOAN', name: '校园贷广告',
     text: '教学楼厕所门上，贴着一张"低息贷款，当日到账"的小广告。',
     choices: [
-      { label: '拍照举报', effects: { social: 5, mood: 5 } },
-      { label: '扫码借款', effects: { money: 3000, mood: 5 }, flag: 'FLAG_DEBT',
+      { label: '拍照举报', mbti: 'T', effects: { social: 5, mood: 5 } },
+      { label: '扫码借款', mbti: 'S', effects: { money: 3000, mood: 5 }, flag: 'FLAG_DEBT',
         resultText: '钱到账了。但你隐约觉得，有什么东西在后面追着你。' }
     ]
   },
   { id: 'R_MARATHON', name: '校园马拉松',
     text: '校园马拉松开跑了。操场边挤满了加油的人群。',
     choices: [
-      { label: '报名参加', effects: { health: 15, mood: 10 } },
-      { label: '围观加油', effects: { mood: 5 } }
+      { label: '报名参加', mbti: 'E', effects: { health: 15, mood: 10 } },
+      { label: '围观加油', mbti: 'I', effects: { mood: 5 } }
     ]
   }
 ];

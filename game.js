@@ -19,8 +19,17 @@ const gameState = {
   dating: false,                // 恋爱线是否已开启
   loveTarget: null,             // 恋爱对象 NPC id
   gender: null,                 // 视角性别（'male'/'female'），由序章选择；决定室友与恋爱线阵容
-  tags: []                      // 开局关键选择（出身、专业等，用于结局回顾）
+  tags: [],                     // 开局关键选择（出身、专业等，用于结局回顾）
+  goal: null,                   // 开局目标（'academic'/'social'/'money'），开局弹窗选择
+  showStats: false              // 属性迷雾：false 时隐藏属性面板；"查看当前属性"后永久为 true
 };
+
+// MBTI 八维隐藏分（E/I/S/N/T/F/J/P），初始 0；维度对与步长取自 CONFIG
+CONFIG.MBTI_DIMS.forEach(function (pair) {
+  pair.forEach(function (dim) {
+    gameState['mbti_' + dim] = 0;
+  });
+});
 
 // 六维属性初始值全部来自 CONFIG.ATTRS
 CONFIG.ATTRS.forEach(function (attr) {
@@ -248,6 +257,13 @@ function loadState() {
     gameState.dating = parsed.dating === true;
     gameState.loveTarget = (typeof parsed.loveTarget === 'string' && findNpc(parsed.loveTarget)) ? parsed.loveTarget : null;
     gameState.gender = (parsed.gender === 'male' || parsed.gender === 'female') ? parsed.gender : null;
+    gameState.goal = (parsed.goal && GOALS[parsed.goal]) ? parsed.goal : null;
+    gameState.showStats = parsed.showStats === true;
+    CONFIG.MBTI_DIMS.forEach(function (pair) {
+      pair.forEach(function (dim) {
+        gameState['mbti_' + dim] = typeof parsed['mbti_' + dim] === 'number' ? parsed['mbti_' + dim] : 0;
+      });
+    });
     CONFIG.ATTRS.forEach(function (attr) {
       if (typeof parsed[attr.key] === 'number') {
         gameState[attr.key] = clampAttr(parsed[attr.key], attr);
@@ -261,6 +277,17 @@ function loadState() {
 const textAreaEl = document.getElementById('text-area');
 const choicesAreaEl = document.getElementById('choices-area');
 const startScreenEl = document.getElementById('start-screen');
+const attrPanelEl = document.getElementById('attr-panel');
+
+// 属性迷雾：showStats 为 false 时面板保持 CSS 隐藏，查看属性后永久显示
+function syncStatsPanel() {
+  if (!attrPanelEl) return;
+  if (gameState.showStats) {
+    attrPanelEl.classList.add('stats-visible');
+  } else {
+    attrPanelEl.classList.remove('stats-visible');
+  }
+}
 
 const attrFillEls = {};
 const attrValueEls = {};
@@ -292,6 +319,7 @@ function buildPlayingText() {
 }
 
 function renderState() {
+  syncStatsPanel();
   if (gameState.stage === 'ended') {
     // 结局阶段：文字区保持结局文案，仅刷新属性面板
   } else if (gameState.stage === 'story') {
@@ -388,11 +416,21 @@ function applyFlags(flag) {
   });
 }
 
+// MBTI 隐藏分累加：choice.mbti 为维度字母串（如 'EJ'），每个字母 +CONFIG.MBTI_STEP
+function applyMbtiGain(mbtiStr) {
+  if (typeof mbtiStr !== 'string') return;
+  for (let i = 0; i < mbtiStr.length; i++) {
+    const key = 'mbti_' + mbtiStr[i];
+    if (typeof gameState[key] === 'number') gameState[key] += CONFIG.MBTI_STEP;
+  }
+}
+
 // 应用一次选项 / 变体的完整效果，返回结果文本（可能来自概率分组）
 function applyChoiceEffects(choice) {
   applyEffects(choice.effects);
   applyNpcEffects(choice.npc);
   applyFlags(choice.flag);
+  applyMbtiGain(choice.mbti);
   if (choice.tag) gameState.tags.push(choice.tag);
   if (choice.setGender) gameState.gender = choice.setGender; // 视角性别（序章选择）
   if (choice.setDating) {
@@ -623,6 +661,34 @@ const settleNextEl = document.getElementById('settle-next');
 // 结算弹窗"进入下一学期"按钮（绑定必须存在，否则学期无法流转）
 settleNextEl.addEventListener('click', startNextSemester);
 
+// ============ 属性迷雾（大二结束抉择） ============
+
+const fogModalEl = document.getElementById('fog-modal');
+const fogShowEl = document.getElementById('fog-show');
+const fogSkipEl = document.getElementById('fog-skip');
+
+let fogHandled = false; // 本次人生是否已处理过迷雾抉择（跳过或查看后不再弹出）
+
+function showFogModal() {
+  fogModalEl.classList.remove('hidden');
+}
+
+// "查看当前属性"：迷雾散去，属性面板此后永久显示，再进入下一学期
+fogShowEl.addEventListener('click', function () {
+  gameState.showStats = true;
+  fogHandled = true;
+  fogModalEl.classList.add('hidden');
+  saveState();
+  startNextSemester();
+});
+
+// "继续迷茫"：不看属性，直接进入下一学期（面板保持隐藏）
+fogSkipEl.addEventListener('click', function () {
+  fogHandled = true;
+  fogModalEl.classList.add('hidden');
+  startNextSemester();
+});
+
 function openSettleModal() {
   choicesAreaEl.textContent = '';
   const summary = CONFIG.ATTRS.map(function (attr) {
@@ -642,6 +708,11 @@ function startNextSemester() {
   settleModalEl.classList.add('hidden');
   if (gameState.semester >= CONFIG.SEMESTER_MAX) {
     judgeEnding();
+    return;
+  }
+  // 属性迷雾：第 4 学期结束（进入第 5 学期前）暂停流程，弹出抉择弹窗
+  if (gameState.semester === CONFIG.SEMESTER_FOG_SEMESTER && !gameState.showStats && !fogHandled) {
+    showFogModal();
     return;
   }
   gameState.semester += 1;
@@ -697,6 +768,22 @@ function buildRecap() {
   return lines.length > 0 ? lines.join('\n') : '';
 }
 
+// MBTI 类型计算：每对维度取高分的字母，平票取前者（E/S/T/J）
+function computeMbtiType() {
+  let type = '';
+  CONFIG.MBTI_DIMS.forEach(function (pair) {
+    const first = gameState['mbti_' + pair[0]] || 0;
+    const second = gameState['mbti_' + pair[1]] || 0;
+    type += first >= second ? pair[0] : pair[1];
+  });
+  return type;
+}
+
+// 开局目标达成检验：目标存在且条件满足 → true
+function isGoalReached() {
+  return !!(gameState.goal && GOALS[gameState.goal] && checkCond(GOALS[gameState.goal].cond).ok);
+}
+
 function showEnding(endingId) {
   gameState.stage = 'ended';
   gameState.endingId = endingId;
@@ -709,8 +796,15 @@ function showEnding(endingId) {
   const ending = findEnding(endingId);
   const endingText = (gameState.gender === 'female' && ending.textFemale) ? ending.textFemale : ending.text;
   const recap = buildRecap();
+  // 开局目标检验
+  let goalLine = '';
+  if (gameState.goal && GOALS[gameState.goal]) {
+    const goalLabel = GOALS[gameState.goal].label;
+    goalLine = '\n\n———— 目标检验 ————\n开局目标：' + goalLabel +
+      (isGoalReached() ? ' → 目标达成！' : ' → 未能达成（' + GOALS[gameState.goal].hint + '）');
+  }
   textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
-    (recap ? '\n\n———— 四年回顾 ————\n' + recap : '');
+    (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') + goalLine;
   renderState();
 
   choicesAreaEl.textContent = '';
@@ -718,20 +812,63 @@ function showEnding(endingId) {
   banner.className = 'ending-banner';
   banner.textContent = '—— ' + ending.name + ' ——';
   choicesAreaEl.appendChild(banner);
+  const profileBtn = document.createElement('button');
+  profileBtn.textContent = '查看你的大学人格画像';
+  profileBtn.addEventListener('click', showMbtiProfile);
+  choicesAreaEl.appendChild(profileBtn);
   const restartBtn = document.createElement('button');
-  restartBtn.textContent = '重新开始';
-  restartBtn.addEventListener('click', backToStart);
+  restartBtn.textContent = '重新开始人生';
+  restartBtn.addEventListener('click', restartGame);
   choicesAreaEl.appendChild(restartBtn);
 }
 
-function backToStart() {
+// 人格画像：按隐藏分算出 MBTI 类型并展示个性化点评，随后可重新开始
+function showMbtiProfile() {
+  const type = computeMbtiType();
+  const profile = MBTI_PROFILES[type] || '你的人格画像超越了 16 型的边界——独一无二，无需定义。';
+  choicesAreaEl.textContent = '';
+  const box = document.createElement('div');
+  box.className = 'profile-box';
+  box.textContent = '你的大学人格类型：' + type + '\n\n' + profile;
+  choicesAreaEl.appendChild(box);
+  const restartBtn = document.createElement('button');
+  restartBtn.textContent = '重新开始人生';
+  restartBtn.addEventListener('click', restartGame);
+  choicesAreaEl.appendChild(restartBtn);
+}
+
+// 重新开始人生：清空存档与全部状态，回到初始界面（重新选目标开局）
+function restartGame() {
+  try {
+    localStorage.removeItem(CONFIG.STORAGE_KEY);
+  } catch (e) { /* 清档失败不影响回到开始界面 */ }
   gameState.stage = 'start';
-  gameState.endingId = null;
+  gameState.semester = CONFIG.SEMESTER_INITIAL;
+  gameState.actionPoints = CONFIG.ACTION_POINTS_PER_SEMESTER;
   gameState.currentEventText = null;
   gameState.lastResultText = null;
-  gameState.storyQueue = [];
   gameState.pendingRandom = null;
-  saveState();
+  gameState.endingId = null;
+  gameState.storyQueue = [];
+  gameState.startup = CONFIG.STARTUP_INITIAL;
+  gameState.dating = false;
+  gameState.loveTarget = null;
+  gameState.gender = null;
+  gameState.tags = [];
+  gameState.flags = [];
+  gameState.goal = null;
+  gameState.showStats = false;
+  CONFIG.ATTRS.forEach(function (attr) {
+    gameState[attr.key] = attr.initial;
+  });
+  Object.keys(NPCS).forEach(function (key) {
+    gameState.npc[key] = NPCS[key].initial;
+  });
+  CONFIG.MBTI_DIMS.forEach(function (pair) {
+    pair.forEach(function (dim) {
+      gameState['mbti_' + dim] = 0;
+    });
+  });
   choicesAreaEl.textContent = '';
   renderState();
   startScreenEl.classList.remove('hidden');
@@ -817,7 +954,7 @@ syncSoundBtn();
 
 // ============ 启动流程 ============
 
-function startGame() {
+function startGame(goal) {
   gameState.stage = 'story';
   gameState.semester = CONFIG.SEMESTER_INITIAL;
   gameState.actionPoints = CONFIG.ACTION_POINTS_PER_SEMESTER;
@@ -831,11 +968,19 @@ function startGame() {
   gameState.gender = null; // 视角性别由序章选择决定
   gameState.tags = [];
   gameState.flags = [];
+  gameState.goal = (goal && GOALS[goal]) ? goal : null; // 开局目标由弹窗选择
+  gameState.showStats = false; // 属性迷雾重新生效
+  fogHandled = false;
   CONFIG.ATTRS.forEach(function (attr) {
     gameState[attr.key] = attr.initial;
   });
   Object.keys(NPCS).forEach(function (key) {
     gameState.npc[key] = NPCS[key].initial;
+  });
+  CONFIG.MBTI_DIMS.forEach(function (pair) {
+    pair.forEach(function (dim) {
+      gameState['mbti_' + dim] = 0;
+    });
   });
   // 序章（出身 → 专业）→ 第一学期主事件
   gameState.storyQueue = STORY_EVENTS.prologue.map(function (e) { return e.id; })
@@ -843,10 +988,24 @@ function startGame() {
   showStoryEvent();
 }
 
+// ============ 开始界面：点击开始 → 选择目标 → 进入序章 ============
+
 const startBtnEl = document.getElementById('start-btn');
+const goalModalEl = document.getElementById('goal-modal');
+
 startBtnEl.addEventListener('click', function () {
-  startScreenEl.classList.add('hidden');
-  startGame();
+  playClickSound();
+  goalModalEl.classList.remove('hidden'); // 先弹目标选择，选定后再 startGame
+});
+
+Object.keys(GOALS).forEach(function (goalId) {
+  const goalBtnEl = document.getElementById('goal-btn-' + goalId);
+  goalBtnEl.addEventListener('click', function () {
+    playClickSound();
+    goalModalEl.classList.add('hidden');
+    startScreenEl.classList.add('hidden');
+    startGame(goalId);
+  });
 });
 
 loadState();

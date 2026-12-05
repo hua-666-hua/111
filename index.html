@@ -74,6 +74,40 @@
   <!-- 点击音效接口：填入 src 即用自定义音效文件；留空则由 JS 用 Web Audio API 合成"滴"声 -->
   <audio id="click-audio" preload="auto"></audio>
 
+  <!-- 开局目标选择弹窗（点击开始后、正式进入游戏前） -->
+  <div id="goal-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">选择你的大学目标</h2>
+      <p class="modal-text">四年之后，你想成为什么样的人？这个目标会在毕业时接受检验。</p>
+      <div class="goal-list">
+        <button id="goal-btn-academic" class="goal-btn">
+          <strong>A. 成为学术大佬</strong>
+          <span>泡图书馆、进实验室，把学业卷到 90 以上</span>
+        </button>
+        <button id="goal-btn-social" class="goal-btn">
+          <strong>B. 成为社交达人</strong>
+          <span>组局、社团、饭搭子，把社交刷到 85 以上</span>
+        </button>
+        <button id="goal-btn-money" class="goal-btn">
+          <strong>C. 成为搞钱赢家</strong>
+          <span>兼职、倒卖、创业，毕业时存款冲到 10000</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大二结束：属性迷雾抉择弹窗 -->
+  <div id="fog-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">人生的十字路口</h2>
+      <p class="modal-text">大二结束了，你站在人生的十字路口。要停下来看看自己现在的状态吗？</p>
+      <div class="modal-actions">
+        <button id="fog-skip" class="modal-btn modal-btn-ghost">继续迷茫</button>
+        <button id="fog-show" class="modal-btn">查看当前属性</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 学期末结算弹窗 -->
   <div id="settle-modal" class="modal-overlay hidden">
     <div class="modal-box">

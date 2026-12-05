@@ -181,6 +181,16 @@ body {
   }
 }
 
+/* ============ 属性迷雾：默认隐藏属性面板，"查看当前属性"后永久显示 ============ */
+
+.attr-panel {
+  display: none;
+}
+
+.attr-panel.stats-visible {
+  display: grid;
+}
+
 /* ============ 文字展示区 ============ */
 
 .text-area {
@@ -319,6 +329,46 @@ body {
   transform: translateY(-1px);
 }
 
+/* ============ 开局目标选择 ============ */
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.goal-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-color);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: background 0.25s, border-color 0.25s, transform 0.15s;
+}
+
+.goal-btn strong {
+  letter-spacing: 0.08em;
+}
+
+.goal-btn span {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+.goal-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-color);
+  transform: translateY(-2px);
+}
+
 /* ============ 结局横幅 ============ */
 
 .ending-banner {
@@ -329,6 +379,27 @@ body {
   background: var(--accent-soft);
   letter-spacing: 0.2em;
   color: var(--accent-color);
+}
+
+/* 迷雾弹窗"继续迷茫"：弱化的次要按钮 */
+.modal-btn-ghost {
+  color: var(--accent-color);
+  background: transparent;
+}
+
+.modal-btn-ghost:hover {
+  background: var(--accent-soft);
+}
+
+/* 结局人格画像卡片 */
+.profile-box {
+  white-space: pre-wrap;
+  padding: 18px 20px;
+  background: var(--panel-bg);
+  border: 1px dashed var(--accent-color);
+  border-radius: 14px;
+  color: var(--text-color);
+  box-shadow: var(--shadow-soft);
 }
 
 /* ============ 开始界面 ============ */
