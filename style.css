@@ -1,17 +1,21 @@
-/* ============ 《宿舍怪谈》全局样式 ============ */
-/* 暗黑微光风格：深色背景 + 微弱光晕，灰白文字 */
+/* ============ 《大学人生模拟器》全局样式 ============ */
+/* 青春校园风：浅蓝渐变背景 + 米白卡片 + 彩色进度条 */
 
 :root {
-  --bg-color: #0066ff;
-  --bg-glow: rgba(90, 110, 140, 0.08);
-  --text-color: #c9cdd4;
-  --text-dim: #8a8f98;
-  --accent-color: #9fb6c9;
-  --panel-bg: rgba(255, 255, 255, 0.04);
-  --panel-border: rgba(255, 255, 255, 0.08);
-  --sanity-safe: #4caf7d;   /* 理智 >= 60%：绿 */
-  --sanity-mid: #c9a44c;    /* 30% ~ 60%：琥珀 */
-  --sanity-danger: #c94c4c; /* 理智 < 30%：红 */
+  --bg-top: #eaf5ff;
+  --bg-bottom: #d7ecfa;
+  --text-color: #3d4d5c;
+  --text-dim: #7d8a97;
+  --accent-color: #4a90d9;
+  --accent-soft: rgba(74, 144, 217, 0.12);
+  --panel-bg: #fffefb;
+  --panel-border: #e3ecf3;
+  --shadow-soft: 0 6px 18px rgba(74, 144, 217, 0.10);
+  --attr-study: #4a90d9;   /* 学业：蓝 */
+  --attr-social: #f5a623;  /* 社交：橙 */
+  --attr-health: #52c41a;  /* 健康：绿 */
+  --attr-mood: #f7c948;    /* 心情：黄 */
+  --attr-danger: #e05a5a;  /* 属性过低警示：红 */
 }
 
 * {
@@ -22,126 +26,36 @@
 
 body {
   min-height: 100vh;
-  background-color: var(--bg-color);
-  /* 暗黑微光：径向光晕叠加在深色底上 */
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-glow), transparent),
-    radial-gradient(ellipse 60% 40% at 80% 110%, var(--bg-glow), transparent);
   color: var(--text-color);
   font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
   line-height: 1.8;
+  /* 清新浅蓝渐变背景 */
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%) fixed;
 }
 
 .game-container {
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
   padding: 40px 24px 60px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
 }
 
-/* ============ 标题 ============ */
-
-.game-title {
-  text-align: center;
-  font-size: 2.2rem;
-  letter-spacing: 0.4em;
-  text-indent: 0.4em; /* 抵消末字间距，保持视觉居中 */
-  color: var(--accent-color);
-  text-shadow: 0 0 12px rgba(159, 182, 201, 0.35);
-}
-
-/* ============ 剧情文本区 ============ */
-
-.text-area {
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  padding: 24px;
-  min-height: 180px;
-  box-shadow: 0 0 24px rgba(0, 0, 0, 0.4) inset;
-  cursor: pointer; /* 点击文本区可跳过打字机 */
-  transition: border-color 0.25s;
-}
-
-.text-area:hover {
-  border-color: rgba(159, 182, 201, 0.25);
-}
-
-/* 打字机效果：文本由 game.js 逐字渲染，此处提供光标闪烁 */
-.typewriter {
-  white-space: pre-wrap;
-}
-
-.typewriter::after {
-  content: "▍";
-  color: var(--accent-color);
-  animation: caret-blink 0.8s step-end infinite;
-}
-
-/* 打字完成：隐藏光标 */
-.typewriter.done::after {
-  content: "";
-}
-
-/* ============ 二周目隐藏线索 ============ */
-
-.hidden-clue {
-  margin-top: 16px;
-  padding: 10px 14px;
-  font-style: italic;
-  color: var(--accent-color);
-  background: rgba(159, 182, 201, 0.06);
-  border-left: 2px solid var(--accent-color);
-  border-radius: 0 6px 6px 0;
-  animation: clue-fade-in 1.2s ease;
-}
-
-@keyframes clue-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-@keyframes caret-blink {
-  50% { opacity: 0; }
-}
-
-/* ============ 结局横幅 ============ */
-
-.ending-banner {
-  text-align: center;
-  padding: 12px;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  letter-spacing: 0.2em;
-}
-
-.ending-good {
-  color: var(--sanity-safe);
-  border-color: rgba(76, 175, 125, 0.4);
-  text-shadow: 0 0 10px rgba(76, 175, 125, 0.4);
-}
-
-.ending-neutral {
-  color: var(--sanity-mid);
-  border-color: rgba(201, 164, 76, 0.4);
-  text-shadow: 0 0 10px rgba(201, 164, 76, 0.4);
-}
-
-.ending-bad {
-  color: var(--sanity-danger);
-  border-color: rgba(201, 76, 76, 0.4);
-  text-shadow: 0 0 10px rgba(201, 76, 76, 0.4);
-}
-
-/* ============ 顶部控制组（音效开关 / 结局图鉴） ============ */
+/* ============ 标题与控制组 ============ */
 
 .game-header {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.game-title {
+  font-size: 2rem;
+  letter-spacing: 0.25em;
+  text-indent: 0.25em;
+  color: var(--accent-color);
 }
 
 .header-controls {
@@ -160,161 +74,143 @@ body {
   color: var(--text-dim);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  border-radius: 999px;
   cursor: pointer;
-  transition: color 0.25s, border-color 0.25s, box-shadow 0.25s;
+  transition: color 0.25s, border-color 0.25s, background 0.25s;
 }
 
-.header-btn:hover {
-  color: var(--accent-color);
-  border-color: var(--accent-color);
-  box-shadow: 0 0 12px rgba(159, 182, 201, 0.2);
-}
-
-/* 音效开启状态 */
+.header-btn:hover,
 .header-btn.active {
   color: var(--accent-color);
   border-color: var(--accent-color);
-  box-shadow: 0 0 12px rgba(159, 182, 201, 0.2);
+  background: var(--accent-soft);
 }
 
-/* ============ 弹窗（遮罩 + 淡入淡出） ============ */
+/* ============ 属性面板（卡片 + 彩色进度条 + 图标芯片） ============ */
 
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(4, 5, 7, 0.72); /* 半透明暗色遮罩 */
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0.3s ease, visibility 0.3s ease;
+.attr-panel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 
-.modal-overlay.hidden {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.modal-box {
-  width: min(460px, calc(100vw - 48px));
-  background: #14171c;
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  padding: 24px 26px;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
-  transform: translateY(0);
-  transition: transform 0.3s ease;
-}
-
-.modal-overlay.hidden .modal-box {
-  transform: translateY(14px);
-}
-
-.modal-title {
-  font-size: 1.1rem;
-  font-weight: normal;
-  letter-spacing: 0.2em;
-  color: var(--accent-color);
-  margin-bottom: 14px;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-  margin-top: 16px;
-}
-
-.modal-btn {
-  padding: 9px 18px;
-  font-size: 0.9rem;
-  font-family: inherit;
-  color: var(--text-color);
-  background: rgba(159, 182, 201, 0.1);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.25s, border-color 0.25s;
-}
-
-.modal-btn:hover:not(:disabled) {
-  background: rgba(159, 182, 201, 0.2);
-  border-color: var(--accent-color);
-}
-
-.modal-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.modal-btn-dim {
-  color: var(--text-dim);
-  background: transparent;
-}
-
-/* ============ 解谜弹窗 ============ */
-
-.puzzle-question {
-  color: var(--text-color);
-  margin-bottom: 12px;
-}
-
-.puzzle-input {
-  width: 100%;
-  padding: 10px 14px;
-  font-size: 1rem;
-  font-family: inherit;
-  color: var(--text-color);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  outline: none;
-  transition: border-color 0.25s, box-shadow 0.25s;
-}
-
-.puzzle-input:focus {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 10px rgba(159, 182, 201, 0.15);
-}
-
-.puzzle-message {
-  min-height: 1.5em;
-  margin-top: 8px;
-  font-size: 0.9rem;
-  color: var(--sanity-danger);
-}
-
-/* ============ 结局图鉴弹窗 ============ */
-
-.gallery-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.gallery-item {
-  padding: 12px 14px;
+.attr-item {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  border-radius: 14px;
+  padding: 14px 16px 16px;
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.25s, box-shadow 0.25s;
 }
 
-.gallery-name {
-  letter-spacing: 0.1em;
-  margin-bottom: 4px;
+.attr-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(74, 144, 217, 0.16);
 }
 
-.gallery-name.unlocked {
-  text-shadow: 0 0 8px rgba(159, 182, 201, 0.25);
+/* 金钱 / 恋爱值：图标 + 数字芯片（无进度条） */
+.attr-item.attr-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
-.gallery-desc {
-  font-size: 0.88rem;
+.attr-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.attr-chip .attr-top {
+  margin-bottom: 0;
+}
+
+.attr-label {
   color: var(--text-dim);
+  font-size: 0.85rem;
+  letter-spacing: 0.15em;
+}
+
+.attr-value {
+  color: var(--text-color);
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: color 0.3s;
+}
+
+/* 数值过低时与进度条一同变红 */
+.attr-item:has(.attr-fill.attr-danger) .attr-value { color: var(--attr-danger); }
+
+.attr-bar {
+  height: 8px;
+  background: #eef3f8;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.attr-fill {
+  height: 100%;
+  width: 0; /* 实际宽度由 JS 依据属性值与其 min/max 计算 */
+  border-radius: 999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease;
+}
+
+/* 每个属性的专属配色（由 JS 按属性 key 挂载对应类） */
+.attr-fill-study  { background: linear-gradient(90deg, var(--attr-study), #7db3ea); }
+.attr-fill-social { background: linear-gradient(90deg, var(--attr-social), #f8c169); }
+.attr-fill-health { background: linear-gradient(90deg, var(--attr-health), #7dd35a); }
+.attr-fill-mood   { background: linear-gradient(90deg, var(--attr-mood), #fadf8b); }
+
+/* 属性过低（< 30%）：红色警示 + 轻微呼吸 */
+.attr-fill.attr-danger {
+  background: linear-gradient(90deg, var(--attr-danger), #f09a9a) !important;
+  animation: attr-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes attr-pulse {
+  50% { opacity: 0.55; }
+}
+
+/* 窄屏：三列折两列 */
+@media (max-width: 640px) {
+  .attr-panel {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ============ 文字展示区 ============ */
+
+.text-area {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 24px;
+  min-height: 160px;
+  box-shadow: var(--shadow-soft);
+}
+
+/* 打字机效果：仅保留柔和光标 */
+.typewriter {
+  white-space: pre-wrap;
+}
+
+.typewriter::after {
+  content: "▍";
+  color: var(--accent-color);
+  animation: caret-blink 0.85s step-end infinite;
+}
+
+.typewriter.done::after {
+  content: "";
+  animation: none;
+}
+
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 /* ============ 选项按钮区 ============ */
@@ -333,95 +229,184 @@ body {
   color: var(--text-color);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
+  box-shadow: var(--shadow-soft);
   transition: background 0.25s, border-color 0.25s, transform 0.15s, box-shadow 0.25s;
 }
 
-/* 悬浮反馈 */
 .choices-area button:hover {
-  background: rgba(159, 182, 201, 0.12);
+  background: var(--accent-soft);
   border-color: var(--accent-color);
   transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(159, 182, 201, 0.15);
+  box-shadow: 0 8px 18px rgba(74, 144, 217, 0.18);
 }
 
 .choices-area button:active {
   transform: translateY(0);
 }
 
-/* ============ 理智值进度条 ============ */
+/* ============ 弹窗（遮罩 + 淡入淡出） ============ */
 
-.sanity-section {
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  background: rgba(214, 233, 248, 0.82);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 
-.sanity-label {
-  flex-shrink: 0;
-  color: var(--text-dim);
-  font-size: 0.9rem;
+.modal-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
-.sanity-bar {
-  flex: 1;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--panel-border);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.sanity-fill {
-  height: 100%;
-  width: 100%; /* 实际宽度由 JS 依据理智值设置 */
-  border-radius: 999px;
-  background: var(--sanity-mid);
-  transition: width 0.6s ease, background 0.4s ease;
-}
-
-/* 理智 60% 以上：绿 */
-.sanity-fill.sanity-safe {
-  background: var(--sanity-safe);
-  box-shadow: 0 0 8px rgba(76, 175, 125, 0.5);
-}
-
-/* 理智低于 30%：红 */
-.sanity-fill.sanity-danger {
-  background: var(--sanity-danger);
-  box-shadow: 0 0 8px rgba(201, 76, 76, 0.5);
-}
-
-/* ============ 线索展示区 ============ */
-
-.clue-panel {
+.modal-box {
+  width: min(460px, calc(100vw - 48px));
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  padding: 18px 24px;
+  border-radius: 16px;
+  padding: 24px 26px;
+  box-shadow: 0 12px 36px rgba(74, 144, 217, 0.18);
+  transform: translateY(0);
+  transition: transform 0.3s ease;
 }
 
-.clue-title {
-  font-size: 1rem;
+.modal-overlay.hidden .modal-box {
+  transform: translateY(14px);
+}
+
+.modal-title {
+  font-size: 1.1rem;
   font-weight: normal;
-  color: var(--text-dim);
   letter-spacing: 0.2em;
-  margin-bottom: 10px;
-}
-
-.clue-list {
-  list-style: none;
-}
-
-.clue-list li {
-  padding: 4px 0;
-  color: var(--text-color);
-}
-
-.clue-list li::before {
-  content: "◆";
-  margin-right: 8px;
-  font-size: 0.7em;
   color: var(--accent-color);
+  margin-bottom: 14px;
+}
+
+.modal-text {
+  white-space: pre-wrap;
+  color: var(--text-dim);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.modal-btn {
+  padding: 9px 18px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  color: #fff;
+  background: var(--accent-color);
+  border: 1px solid var(--accent-color);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.25s, transform 0.15s;
+}
+
+.modal-btn:hover {
+  background: #3b7ec7;
+  transform: translateY(-1px);
+}
+
+/* ============ 结局横幅 ============ */
+
+.ending-banner {
+  text-align: center;
+  padding: 12px;
+  border: 1px solid var(--accent-color);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  letter-spacing: 0.2em;
+  color: var(--accent-color);
+}
+
+/* ============ 开始界面 ============ */
+
+.start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+.start-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.start-box {
+  text-align: center;
+  padding: 40px 48px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  box-shadow: 0 14px 40px rgba(74, 144, 217, 0.16);
+  transform: translateY(0);
+  transition: transform 0.4s ease;
+}
+
+.start-screen.hidden .start-box {
+  transform: translateY(16px);
+}
+
+.start-title {
+  font-size: 1.6rem;
+  font-weight: normal;
+  letter-spacing: 0.25em;
+  color: var(--accent-color);
+  margin-bottom: 14px;
+}
+
+.start-desc {
+  color: var(--text-dim);
+  margin-bottom: 26px;
+}
+
+.start-btn {
+  padding: 14px 44px;
+  font-size: 1.05rem;
+  font-family: inherit;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: #fff;
+  background: var(--accent-color);
+  border: 1px solid var(--accent-color);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.25s, transform 0.15s, box-shadow 0.25s;
+}
+
+.start-btn:hover {
+  background: #3b7ec7;
+  box-shadow: 0 8px 20px rgba(74, 144, 217, 0.28);
+  transform: translateY(-2px);
+}
+
+/* 条件未满足的选项：灰显禁用，并展示所需条件 */
+#choices-area button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  border: 1px dashed var(--panel-border);
+  background: #f4f6f9;
+  box-shadow: none;
+  color: var(--text-dim);
 }

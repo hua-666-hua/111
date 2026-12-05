@@ -3,76 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>宿舍怪谈</title>
+  <title>大学人生模拟器</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="game-container">
-    <!-- 游戏标题 + 右上角控制组（音效开关 / 结局图鉴） -->
+    <!-- 标题 + 右上角音效开关 -->
     <header class="game-header">
-      <h1 class="game-title">宿舍怪谈</h1>
+      <h1 class="game-title">大学人生模拟器</h1>
       <div class="header-controls">
-        <button id="sound-btn" class="header-btn">音效：关</button>
-        <button id="gallery-btn" class="header-btn">查看结局图鉴</button>
+        <button id="sound-btn" class="header-btn">音效：开</button>
       </div>
     </header>
 
-    <!-- 剧情文本展示区 -->
+    <!-- 六维属性面板 -->
+    <section id="attr-panel" class="attr-panel">
+      <div class="attr-item">
+        <div class="attr-top">
+          <span class="attr-label">学业</span>
+          <span id="attr-value-study" class="attr-value"></span>
+        </div>
+        <div class="attr-bar"><div id="attr-fill-study" class="attr-fill"></div></div>
+      </div>
+      <div class="attr-item">
+        <div class="attr-top">
+          <span class="attr-label">社交</span>
+          <span id="attr-value-social" class="attr-value"></span>
+        </div>
+        <div class="attr-bar"><div id="attr-fill-social" class="attr-fill"></div></div>
+      </div>
+      <div class="attr-item">
+        <div class="attr-top">
+          <span class="attr-label">健康</span>
+          <span id="attr-value-health" class="attr-value"></span>
+        </div>
+        <div class="attr-bar"><div id="attr-fill-health" class="attr-fill"></div></div>
+      </div>
+      <div class="attr-item attr-chip">
+        <div class="attr-top">
+          <span class="attr-label">💰 金钱</span>
+          <span id="attr-value-money" class="attr-value"></span>
+        </div>
+      </div>
+      <div class="attr-item">
+        <div class="attr-top">
+          <span class="attr-label">心情</span>
+          <span id="attr-value-mood" class="attr-value"></span>
+        </div>
+        <div class="attr-bar"><div id="attr-fill-mood" class="attr-fill"></div></div>
+      </div>
+      <div class="attr-item attr-chip">
+        <div class="attr-top">
+          <span class="attr-label">💗 恋爱值</span>
+          <span id="attr-value-love" class="attr-value"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 文字展示区：显示当前学期（事件系统接入后承载事件文本） -->
     <section id="text-area" class="text-area">
-      <!-- 剧情文本由 JS 动态渲染 -->
+      <!-- 由 JS 渲染 -->
     </section>
 
-    <!-- 选项按钮区 -->
+    <!-- 选项按钮区（事件系统接入后由 JS 动态渲染） -->
     <section id="choices-area" class="choices-area">
-      <!-- 选项按钮由 JS 动态渲染 -->
-    </section>
-
-    <!-- 理智值进度条 -->
-    <section class="sanity-section">
-      <div class="sanity-label">理智值</div>
-      <div id="sanity-bar" class="sanity-bar">
-        <div id="sanity-fill" class="sanity-fill"></div>
-      </div>
-    </section>
-
-    <!-- 线索展示区 -->
-    <section id="clue-panel" class="clue-panel">
-      <h2 class="clue-title">已收集线索</h2>
-      <ul id="clue-list" class="clue-list">
-        <!-- 线索条目由 JS 动态渲染 -->
-      </ul>
+      <!-- 暂时空置 -->
     </section>
   </div>
 
-  <!-- 解谜弹窗（N2A 走廊门牌谜题） -->
-  <div id="puzzle-modal" class="modal-overlay hidden">
+  <!-- 点击音效接口：填入 src 即用自定义音效文件；留空则由 JS 用 Web Audio API 合成"滴"声 -->
+  <audio id="click-audio" preload="auto"></audio>
+
+  <!-- 学期末结算弹窗 -->
+  <div id="settle-modal" class="modal-overlay hidden">
     <div class="modal-box">
-      <h2 class="modal-title">走廊谜题</h2>
-      <p id="puzzle-question" class="puzzle-question"></p>
-      <input id="puzzle-input" class="puzzle-input" type="text"
-             inputmode="numeric" autocomplete="off" placeholder="输入门牌号…" />
-      <p id="puzzle-message" class="puzzle-message"></p>
+      <h2 class="modal-title">学期末结算</h2>
+      <p id="settle-text" class="modal-text"></p>
       <div class="modal-actions">
-        <button id="puzzle-submit" class="modal-btn">提交</button>
-        <button id="puzzle-cancel" class="modal-btn modal-btn-dim">离开</button>
+        <button id="settle-next" class="modal-btn">进入下一学期</button>
       </div>
     </div>
   </div>
 
-  <!-- 结局图鉴弹窗 -->
-  <div id="gallery-modal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <h2 class="modal-title">结局图鉴</h2>
-      <div id="gallery-list" class="gallery-list">
-        <!-- 结局条目由 JS 动态渲染 -->
-      </div>
-      <div class="modal-actions">
-        <button id="gallery-close" class="modal-btn modal-btn-dim">关闭</button>
-      </div>
+  <!-- 点击开始的初始界面 -->
+  <div id="start-screen" class="start-screen">
+    <div class="start-box">
+      <h2 class="start-title">大学人生模拟器</h2>
+      <p class="start-desc">四年时光，八个学期。<br />每一次选择，都会改写你的人生。</p>
+      <button id="start-btn" class="start-btn">点击开始</button>
     </div>
   </div>
 
-  <!-- 脚本：config.js 必须最先加载；data.js / game.js 创建后取消注释 -->
+  <!-- 脚本：config.js 必须最先加载 -->
   <script src="config.js"></script>
   <script src="data.js"></script>
   <script src="game.js"></script>

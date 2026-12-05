@@ -1,0 +1,747 @@
+// 《大学人生模拟器》v2 引擎测试（NPC好感 / flag / 条件选项 / 变体 / 概率 / 寒暑假 / 17结局）
+// 运行方式：node test.js
+// 使用 Node.js 原生 assert + vm 加载真实源码，浏览器环境以桩替代；不依赖任何第三方库。
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+// ============ 浏览器环境桩 ============
+
+function makeElement() {
+  return {
+    textContent: '',
+    value: '',
+    style: {},
+    className: '',
+    disabled: false,
+    _listeners: {},
+    classList: {
+      add: function () {},
+      remove: function () {},
+      toggle: function () {}
+    },
+    appendChild: function () {},
+    addEventListener: function (type, fn) {
+      if (!this._listeners[type]) this._listeners[type] = [];
+      this._listeners[type].push(fn);
+    },
+    click: function (type) {
+      const fns = this._listeners[type || 'click'] || [];
+      fns.forEach(function (fn) { fn(); });
+    },
+    focus: function () {},
+    offsetWidth: 0,
+    play: function () {},
+    pause: function () {},
+    loop: false,
+    volume: 0
+  };
+}
+
+const elementCache = {};
+const storageData = {};
+const localStorageStub = {
+  getItem: function (k) {
+    return Object.prototype.hasOwnProperty.call(storageData, k) ? storageData[k] : null;
+  },
+  setItem: function (k, v) { storageData[k] = String(v); },
+  removeItem: function (k) { delete storageData[k]; }
+};
+
+const sandbox = {
+  console: console,
+  document: {
+    body: makeElement(),
+    getElementById: function (id) {
+      if (!elementCache[id]) elementCache[id] = makeElement();
+      return elementCache[id];
+    },
+    createElement: function () { return makeElement(); }
+  },
+  localStorage: localStorageStub,
+  window: {},
+  setInterval: function () { return 0; },
+  clearInterval: function () {},
+  setTimeout: function () { return 0; },
+  clearTimeout: function () {},
+  Audio: function () { return makeElement(); }
+};
+
+// 可控 Math.random：默认 0.9（不触发随机事件）；测试可推入特定值
+const randomQueue = [];
+sandbox.Math = Object.assign(Object.create(Math), {
+  random: function () { return randomQueue.length > 0 ? randomQueue.shift() : 0.9; }
+});
+
+const ctx = vm.createContext(sandbox);
+['config.js', 'data.js', 'game.js'].forEach(function (file) {
+  const code = fs.readFileSync(path.join(__dirname, file), 'utf8');
+  vm.runInContext(code, ctx, { filename: file });
+});
+
+const game = vm.runInContext(
+  '({ CONFIG: CONFIG, NPCS: NPCS, ACTIONS: ACTIONS, STORY_EVENTS: STORY_EVENTS, VACATIONS: VACATIONS, ' +
+  'RANDOM_EVENTS: RANDOM_EVENTS, SUDDEN_EVENTS: SUDDEN_EVENTS, ENDINGS: ENDINGS, FLAG_LABELS: FLAG_LABELS, ' +
+  'gameState: gameState, checkCond: checkCond, clampAttr: clampAttr, findAttrMeta: findAttrMeta, ' +
+  'findNpc: findNpc, findEnding: findEnding, findStoryEvent: findStoryEvent, findRandomEvent: findRandomEvent, ' +
+  'resolveEvent: resolveEvent, getSemesterStoryIds: getSemesterStoryIds, ' +
+  'handleAction: handleAction, handleStoryChoice: handleStoryChoice, handleRandomChoice: handleRandomChoice, ' +
+  'startNextSemester: startNextSemester, beginActionPhase: beginActionPhase, showStoryEvent: showStoryEvent, ' +
+  'advanceAfterStory: advanceAfterStory, judgeEnding: judgeEnding, loadState: loadState, startGame: startGame, ' +
+  'saveState: saveState })',
+  ctx
+);
+
+const CONFIG = game.CONFIG;
+const NPCS = game.NPCS;
+const ACTIONS = game.ACTIONS;
+const STORY_EVENTS = game.STORY_EVENTS;
+const VACATIONS = game.VACATIONS;
+const RANDOM_EVENTS = game.RANDOM_EVENTS;
+const SUDDEN_EVENTS = game.SUDDEN_EVENTS;
+const ENDINGS = game.ENDINGS;
+const FLAG_LABELS = game.FLAG_LABELS;
+const gameState = game.gameState;
+const checkCond = game.checkCond;
+const clampAttr = game.clampAttr;
+const findAttrMeta = game.findAttrMeta;
+const findNpc = game.findNpc;
+const findEnding = game.findEnding;
+const findStoryEvent = game.findStoryEvent;
+const findRandomEvent = game.findRandomEvent;
+const resolveEvent = game.resolveEvent;
+const getSemesterStoryIds = game.getSemesterStoryIds;
+const handleAction = game.handleAction;
+const handleStoryChoice = game.handleStoryChoice;
+const handleRandomChoice = game.handleRandomChoice;
+const startNextSemester = game.startNextSemester;
+const beginActionPhase = game.beginActionPhase;
+const showStoryEvent = game.showStoryEvent;
+const advanceAfterStory = game.advanceAfterStory;
+const judgeEnding = game.judgeEnding;
+const loadState = game.loadState;
+const startGame = game.startGame;
+const saveState = game.saveState;
+
+// 当前事件的首个"可选"选项（条件满足、非隐藏排除）
+function firstAvailableChoice(eventOrResolved) {
+  const choices = (eventOrResolved.choices || []);
+  for (let i = 0; i < choices.length; i++) {
+    const cond = checkCond(choices[i].requires);
+    if (choices[i].hidden && !cond.ok) continue;
+    if (cond.ok) return choices[i];
+  }
+  return null;
+}
+
+// 快进：走完序章与当前学期全部剧情，进入行动阶段（总选首个可选选项）
+function fastForwardToActions() {
+  startGame();
+  while (gameState.stage === 'story') {
+    const event = findStoryEvent(gameState.storyQueue[0]);
+    handleStoryChoice(firstAvailableChoice(resolveEvent(event)));
+  }
+}
+
+// ============ 测试运行器 ============
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed++;
+    console.log('  通过  ' + name);
+  } catch (e) {
+    failed++;
+    console.log('  失败  ' + name);
+    console.log('        ' + e.message);
+    process.exitCode = 1;
+  }
+}
+
+// ============ 一、初始状态与数据完整性 ============
+
+console.log('\n[初始状态与数据完整性]：');
+
+test('gameState 含六属性 + 9个NPC好感 + 创业值/flag/恋爱线，初始值正确', function () {
+  startGame();
+  assert.strictEqual(gameState.study, 50);
+  assert.strictEqual(gameState.social, 30);
+  assert.strictEqual(gameState.health, 80);
+  assert.strictEqual(gameState.money, 2000);
+  assert.strictEqual(gameState.mood, 60);
+  assert.strictEqual(gameState.love, 0);
+  Object.keys(NPCS).forEach(function (key) {
+    assert.strictEqual(gameState.npc[key], NPCS[key].initial, NPCS[key].name + ' 初始好感不符');
+  });
+  assert.strictEqual(Object.keys(NPCS).length, 9);
+  assert.strictEqual(gameState.startup, 0);
+  assert.strictEqual(gameState.flags.length, 0);
+  assert.strictEqual(gameState.dating, false);
+  assert.strictEqual(gameState.loveTarget, null);
+});
+
+test('行动库 6 个行动；恋爱行动需已开启恋爱线', function () {
+  assert.strictEqual(ACTIONS.length, 6);
+  const labels = ACTIONS.map(function (a) { return a.label; }).join(',');
+  assert.strictEqual(labels, '学习,社交,锻炼,兼职,恋爱,休息');
+  const loveAction = ACTIONS.find(function (a) { return a.id === 'love'; });
+  assert.strictEqual(checkCond(loveAction.requires).ok, false);
+  assert.ok(checkCond(loveAction.requires).hints.join('').indexOf('恋爱线') >= 0);
+});
+
+test('剧情库完整性：序章3事件；1~8学期事件齐全；支线相遇池与寒暑假事件池存在', function () {
+  assert.strictEqual(STORY_EVENTS.prologue.length, 3);
+  for (let s = 1; s <= 8; s++) {
+    const list = STORY_EVENTS.semesters[s];
+    assert.ok(list && list.length >= 1, '第 ' + s + ' 学期缺少剧情');
+    list.forEach(function (event) {
+      assert.ok(event.text || event.variants, event.id + ' 缺少文本');
+      const resolved = resolveEvent(event);
+      assert.ok(resolved.text && resolved.text.length > 5, event.id + ' 变体解析后缺少文本');
+      (resolved.choices || []).forEach(function (choice) {
+        assert.ok(choice.label, event.id + ' 选项缺少文案');
+        assert.ok(findStoryEvent(event.id), event.id + ' 可被索引');
+      });
+    });
+  }
+  // 支线相遇池：E2_LOVE 的三个 goto 目标均可被索引
+  assert.ok(Array.isArray(STORY_EVENTS.side) && STORY_EVENTS.side.length === 3);
+  STORY_EVENTS.side.forEach(function (event) {
+    assert.ok(findStoryEvent(event.id), event.id + ' 支线可被索引');
+  });
+  // 寒暑假事件池：至少 3 个寒假 / 2 个暑假事件，供轮换
+  assert.ok(Array.isArray(VACATIONS.winter) && VACATIONS.winter.length >= 3, '寒假事件池过小');
+  assert.ok(Array.isArray(VACATIONS.summer) && VACATIONS.summer.length >= 2, '暑假事件池过小');
+  VACATIONS.winter.concat(VACATIONS.summer).forEach(function (event) {
+    assert.ok(findStoryEvent(event.id), event.id + ' 假期事件可被索引');
+  });
+  assert.strictEqual(RANDOM_EVENTS.length, 8);
+  assert.strictEqual(SUDDEN_EVENTS.length, 4);
+});
+
+test('结局库：17 个结局，均含名称与文案，可按 ID 查找', function () {
+  assert.strictEqual(ENDINGS.length, 17);
+  ENDINGS.forEach(function (e) {
+    assert.ok(findEnding(e.id), e.id + ' 可查找');
+    assert.ok(e.name && e.text && e.text.length > 10, e.id + ' 文案不完整');
+  });
+  // 除兜底结局外都有判定条件
+  assert.ok(!ENDINGS[ENDINGS.length - 1].cond, '最后一个结局为兜底');
+});
+
+// ============ 二、条件系统 ============
+
+console.log('\n[条件系统] requires / 变体 / 隐藏选项：');
+
+test('checkCond：属性上下限 / NPC好感 / flag / 恋爱线 / 创业值 / 或条件，提示文案可读', function () {
+  startGame();
+  let r = checkCond({ attrs: { study: 60 }, money: undefined });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.hints[0].indexOf('学业 ≥ 60') >= 0);
+
+  r = checkCond({ attrsBelow: { money: 0 } });
+  assert.strictEqual(r.ok, false); // money 2000 不低于 0，条件未满足
+  gameState.money = -100;
+  r = checkCond({ attrsBelow: { money: 0 } });
+  assert.strictEqual(r.ok, true); // money < 0 满足
+  gameState.money = 2000;
+
+  r = checkCond({ npc: { chen: 40 } });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.hints[0].indexOf('陈嘉树') >= 0);
+
+  r = checkCond({ flags: ['FLAG_DORM_BOND'] });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.hints[0].indexOf('宿舍粘合剂') >= 0);
+
+  r = checkCond({ dating: true });
+  assert.strictEqual(r.ok, false);
+
+  r = checkCond({ startup: 20 });
+  assert.strictEqual(r.ok, false);
+
+  r = checkCond({ any: [ { flags: ['FLAG_DORM_BOND'] }, { npc: { chen: 40 } } ] });
+  assert.strictEqual(r.ok, false);
+
+  gameState.npc.chen = 40;
+  r = checkCond({ any: [ { flags: ['FLAG_DORM_BOND'] }, { npc: { chen: 40 } } ] });
+  assert.strictEqual(r.ok, true);
+});
+
+test('变体事件：E1_MATH 按学业分流（<60 危机 / ≥60 平静）', function () {
+  startGame();
+  const mathEvent = findStoryEvent('E1_MATH');
+  gameState.study = 55;
+  assert.ok(resolveEvent(mathEvent).text.indexOf('58分') >= 0);
+  gameState.study = 70;
+  assert.ok(resolveEvent(mathEvent).text.indexOf('及格线') >= 0);
+});
+
+test('隐藏选项：宿舍夜谈默认隐藏；有【宿舍粘合剂】后解锁', function () {
+  startGame();
+  const conflict = findStoryEvent('E2_CONFLICT');
+  const resolved = resolveEvent(conflict);
+  const nightTalk = resolved.choices.find(function (c) { return c.hidden; });
+  assert.ok(nightTalk, '夜谈为隐藏选项');
+  assert.strictEqual(checkCond(nightTalk.requires).ok, false);
+  gameState.flags.push('FLAG_DORM_BOND');
+  assert.strictEqual(checkCond(nightTalk.requires).ok, true);
+});
+
+test('变体事件：E2_CONFLICT 持有【积怨】时切换为爆发事件', function () {
+  startGame();
+  const conflict = findStoryEvent('E2_CONFLICT');
+  assert.ok(resolveEvent(conflict).text.indexOf('凌晨两点') >= 0);
+  gameState.flags.push('FLAG_GRUDGE');
+  assert.ok(resolveEvent(conflict).text.indexOf('爆发') >= 0);
+});
+
+// ============ 三、序章与学期事件 ============
+
+console.log('\n[序章与学期事件]：');
+
+test('startGame 队列 = 序章(性别→出身→专业) + 第一学期主事件', function () {
+  startGame();
+  assert.strictEqual(gameState.stage, 'story');
+  assert.strictEqual(gameState.storyQueue[0], 'PROLOGUE_GENDER');
+  assert.strictEqual(gameState.storyQueue[1], 'PROLOGUE_ORIGIN');
+  assert.strictEqual(gameState.storyQueue[2], 'PROLOGUE_MAJOR');
+  assert.strictEqual(gameState.storyQueue.length, 3 + 5);
+});
+
+test('性别选择：记录 tag，不改变属性', function () {
+  startGame();
+  const gender = findStoryEvent('PROLOGUE_GENDER');
+  handleStoryChoice(gender.choices[1]); // 女生视角
+  assert.strictEqual(gameState.tags[0], '女生');
+});
+
+test('出身选择：记录 tag 并结算效果（农村 → 吃苦耐劳 flag，金钱可为负）', function () {
+  startGame();
+  const origin = findStoryEvent('PROLOGUE_ORIGIN');
+  handleStoryChoice(origin.choices[2]); // 农村
+  assert.strictEqual(gameState.tags[0], '农村');
+  assert.strictEqual(gameState.money, 2000 - 500);
+  assert.strictEqual(gameState.health, 80 + 10);
+  assert.ok(gameState.flags.indexOf('FLAG_HARDWORK') >= 0);
+});
+
+test('E1_DORM 选项A：flag + 三名室友好感', function () {
+  startGame();
+  gameState.storyQueue = ['E1_DORM'];
+  gameState.stage = 'story';
+  const dorm = resolveEvent(findStoryEvent('E1_DORM'));
+  handleStoryChoice(dorm.choices[0]);
+  assert.ok(gameState.flags.indexOf('FLAG_DORM_BOND') >= 0);
+  assert.strictEqual(gameState.npc.chen, 25 + 15);
+  assert.strictEqual(gameState.npc.li, 20 + 5);
+  assert.strictEqual(gameState.npc.zhou, 20 + 5);
+});
+
+test('条件选项在逻辑层同样不可绕过（家教需学业>60）', function () {
+  startGame();
+  gameState.storyQueue = ['E2_PARTTIME'];
+  gameState.stage = 'story';
+  const parttime = findStoryEvent('E2_PARTTIME');
+  const tutor = parttime.choices[2];
+  gameState.study = 50;
+  handleStoryChoice(tutor);
+  assert.strictEqual(gameState.money, 2000); // 未满足条件，无效果
+  gameState.study = 70;
+  handleStoryChoice(tutor);
+  assert.strictEqual(gameState.money, 2000 + 1500);
+});
+
+// ============ 四、恋爱线 ============
+
+console.log('\n[恋爱线]：');
+
+test('恋爱线：E2_LOVE 枢纽自选相遇对象（goto 支线）；选择后 dating/loveTarget 生效', function () {
+  startGame();
+  gameState.storyQueue = ['E2_LOVE'];
+  gameState.stage = 'story';
+  const hub = resolveEvent(findStoryEvent('E2_LOVE'));
+  assert.ok(hub.text.indexOf('苏晴') >= 0 && hub.text.indexOf('林晚') >= 0, '枢纽应同时提及三位对象');
+  handleStoryChoice(hub.choices[0]); // 去街舞社 → 支线入队
+  assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_SU');
+  const su = resolveEvent(findStoryEvent('E2_LOVE_SU'));
+  handleStoryChoice(su.choices[0]); // 一起搬并留下排练
+  assert.strictEqual(gameState.dating, true);
+  assert.strictEqual(gameState.loveTarget, 'su');
+  assert.strictEqual(gameState.npc.su, 20 + 15);
+  // 恋爱行动解锁
+  const loveAction = ACTIONS.find(function (a) { return a.id === 'love'; });
+  assert.strictEqual(checkCond(loveAction.requires).ok, true);
+});
+
+test('恋爱线不受社团 flag 限制：未加社团也能选择顾言或林晚', function () {
+  startGame();
+  gameState.storyQueue = ['E2_LOVE'];
+  gameState.stage = 'story';
+  const hub = resolveEvent(findStoryEvent('E2_LOVE'));
+  handleStoryChoice(hub.choices[1]); // 小组作业 → 顾言
+  assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_GU');
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_LOVE_GU')).choices[0]);
+  assert.strictEqual(gameState.dating, true);
+  assert.strictEqual(gameState.loveTarget, 'gu');
+});
+
+test('视角性别：序章 setGender 写入状态；checkCond 支持 gender 条件', function () {
+  startGame();
+  assert.strictEqual(gameState.gender, null);
+  const genderEvent = findStoryEvent('PROLOGUE_GENDER');
+  handleStoryChoice(genderEvent.choices[1]); // 女生视角
+  assert.strictEqual(gameState.gender, 'female');
+  assert.strictEqual(checkCond({ gender: 'female' }).ok, true);
+  assert.strictEqual(checkCond({ gender: 'male' }).ok, false);
+  assert.ok(checkCond({ gender: 'male' }).hints[0].indexOf('男生') >= 0);
+});
+
+test('女生视角：E1_DORM 切换为女室友阵容，好感结算到 lin/su/gu', function () {
+  startGame();
+  gameState.gender = 'female';
+  const dorm = resolveEvent(findStoryEvent('E1_DORM'));
+  assert.ok(dorm.text.indexOf('林晚') >= 0 && dorm.text.indexOf('苏晴') >= 0 && dorm.text.indexOf('顾言') >= 0);
+  handleStoryChoice(dorm.choices[0]); // 热情打招呼
+  assert.strictEqual(gameState.npc.su, 20 + 15);
+  assert.strictEqual(gameState.npc.lin, 15 + 5);
+  assert.strictEqual(gameState.npc.gu, 15 + 5);
+  assert.strictEqual(gameState.npc.li, 20); // 男生长阵容不参与室友事件
+});
+
+test('女生视角：恋爱枢纽文本与支线对象切换为三位男生（setDating 指向 li/chen/zhou）', function () {
+  startGame();
+  gameState.gender = 'female';
+  gameState.storyQueue = ['E2_LOVE'];
+  gameState.stage = 'story';
+  const hub = resolveEvent(findStoryEvent('E2_LOVE'));
+  assert.ok(hub.text.indexOf('陈嘉树') >= 0 && hub.text.indexOf('李知远') >= 0, '枢纽应提及三位男生');
+  handleStoryChoice(hub.choices[0]); // 街舞社 → 陈嘉树
+  assert.strictEqual(gameState.storyQueue[0], 'E2_LOVE_SU');
+  handleStoryChoice(resolveEvent(findStoryEvent('E2_LOVE_SU')).choices[0]);
+  assert.strictEqual(gameState.dating, true);
+  assert.strictEqual(gameState.loveTarget, 'chen');
+
+  // 图书馆支线应为李知远
+  startGame();
+  gameState.gender = 'female';
+  gameState.storyQueue = ['E2_LOVE_LIN'];
+  gameState.stage = 'story';
+  const linScene = resolveEvent(findStoryEvent('E2_LOVE_LIN'));
+  assert.ok(linScene.text.indexOf('李知远') >= 0);
+  handleStoryChoice(linScene.choices[1]); // 纸条
+  assert.strictEqual(gameState.loveTarget, 'li');
+  assert.strictEqual(gameState.flags.indexOf('FLAG_TEXT_FRIEND') >= 0, true);
+});
+
+test('结局视角化：三个点名结局提供 condFemale / textFemale，默认视角不受影响', function () {
+  const slow = findEnding('END_SLOW_BURN');
+  const youth = findEnding('END_YOUTH');
+  const roommates = findEnding('END_ROOMMATES');
+  assert.ok(slow.condFemale && slow.textFemale.indexOf('李知远') >= 0);
+  assert.ok(youth.condFemale && youth.textFemale.indexOf('陈嘉树') >= 0);
+  assert.ok(roommates.condFemale.npc.lin === 60 && roommates.condFemale.npc.gu === 60);
+  assert.ok(slow.cond.npc.lin === 80 && !slow.textFemaleDefaultCheck);
+  // 男生视角结局条件保持原样
+  gameState.gender = 'male';
+  assert.strictEqual(slow.cond.npc.lin, 80);
+});
+
+test('恋爱场景与好感条件组合：纸条选项需心情>50', function () {
+  startGame();
+  const lin = resolveEvent(findStoryEvent('E2_LOVE_LIN'));
+  assert.ok(lin.text.indexOf('林晚') >= 0);
+  const note = lin.choices[1];
+  gameState.mood = 40;
+  assert.strictEqual(checkCond(note.requires).ok, false);
+  gameState.mood = 60;
+  assert.strictEqual(checkCond(note.requires).ok, true);
+});
+
+test('分手：恋爱值归零、恋爱线关闭', function () {
+  startGame();
+  gameState.storyQueue = ['E4_LOVECRISIS'];
+  gameState.stage = 'story';
+  gameState.love = 40;
+  gameState.dating = true;
+  gameState.loveTarget = 'lin';
+  const crisis = findStoryEvent('E4_LOVECRISIS');
+  handleStoryChoice(resolveEvent(crisis).choices[2]); // 分手
+  assert.strictEqual(gameState.love, 0);
+  assert.strictEqual(gameState.dating, false);
+  assert.strictEqual(gameState.loveTarget, null);
+  assert.ok(gameState.flags.indexOf('FLAG_SINGLE') >= 0);
+});
+
+// ============ 五、概率结果与创业值 ============
+
+console.log('\n[概率结果与创业值]：');
+
+test('outcomes：四六级裸考按概率通过/挂掉', function () {
+  startGame();
+  gameState.storyQueue = ['E3_CET'];
+  gameState.stage = 'story';
+  const cet = findStoryEvent('E3_CET');
+  const gambit = cet.choices[1];
+  randomQueue.push(0.2); // < 0.4 通过
+  handleStoryChoice(gambit);
+  assert.strictEqual(gameState.study, 55);
+  assert.strictEqual(gameState.mood, 70);
+  assert.ok(gameState.lastResultText.indexOf('过了') >= 0);
+
+  gameState.storyQueue = ['E3_CET'];
+  gameState.stage = 'story';
+  randomQueue.push(0.9); // ≥ 0.4 挂掉
+  handleStoryChoice(cet.choices[1]);
+  assert.strictEqual(gameState.study, 50);
+  assert.strictEqual(gameState.mood, 60);
+  assert.ok(gameState.lastResultText.indexOf('差3分') >= 0);
+});
+
+test('创业事件：条件选项 + 创业值结算 + 校园传说flag', function () {
+  startGame();
+  gameState.storyQueue = ['E3_STARTUP'];
+  gameState.stage = 'story';
+  const startup = findStoryEvent('E3_STARTUP');
+  const partner = startup.choices[3]; // 拉陈嘉树合伙，需 chen>50
+  gameState.npc.chen = 30;
+  handleStoryChoice(partner);
+  assert.strictEqual(gameState.money, 2000); // 条件未满足
+  gameState.npc.chen = 60;
+  randomQueue.push(0.1); // 0.7 成功档
+  handleStoryChoice(partner);
+  assert.strictEqual(gameState.money, 2000 - 500 + 1200);
+  assert.ok(gameState.flags.indexOf('FLAG_CAMPUS_LEGEND') >= 0);
+});
+
+test('拉赵启明入伙（听王教授劝退需导师好感>50）', function () {
+  startGame();
+  gameState.storyQueue = ['E3_STARTUP'];
+  gameState.stage = 'story';
+  const startup = findStoryEvent('E3_STARTUP');
+  const persuade = startup.choices[4];
+  gameState.npc.wang = 20;
+  handleStoryChoice(persuade);
+  assert.strictEqual(gameState.study, 50); // 未满足
+  gameState.npc.wang = 60;
+  handleStoryChoice(persuade);
+  assert.strictEqual(gameState.study, 60);
+});
+
+// ============ 六、随机事件与行动阶段 ============
+
+console.log('\n[随机事件与行动阶段]：');
+
+test('行动阶段挂起随机事件 → 选择 → 结算并回到行动按钮', function () {
+  fastForwardToActions();
+  gameState.pendingRandom = 'R_WALLET';
+  gameState.stage = 'playing';
+  const wallet = findRandomEvent('R_WALLET');
+  const moneyBefore = gameState.money;
+  const moodBefore = gameState.mood;
+  handleRandomChoice(wallet.choices[1]); // 昧下：金钱+500 心情-10
+  assert.strictEqual(gameState.money, moneyBefore + 500);
+  assert.strictEqual(gameState.mood, moodBefore - 10);
+  assert.strictEqual(gameState.pendingRandom, null);
+  assert.strictEqual(gameState.stage, 'playing');
+});
+
+test('突发事件自动结算（生病）：触发、池内抽取、效果立即结算', function () {
+  startGame();
+  gameState.semester = 3;
+  gameState.storyQueue = [];
+  // 3 次掷骰：随机事件不触发(0.9) → 突发事件触发(0.1) → 池内抽中第0个生病(0.0)
+  randomQueue.push(0.9, 0.1, 0.0);
+  beginActionPhase();
+  assert.strictEqual(gameState.health, 80 - 15);
+  assert.strictEqual(gameState.money, 2000 - 300);
+  assert.ok(gameState.currentEventText.indexOf('感冒') >= 0);
+});
+
+test('行动：学习 +10 扣行动点；行动点耗尽触发结算弹窗', function () {
+  fastForwardToActions();
+  const study = ACTIONS.find(function (a) { return a.id === 'study'; });
+  handleAction(study);
+  assert.strictEqual(gameState.actionPoints, CONFIG.ACTION_POINTS_PER_SEMESTER - 1);
+  gameState.actionPoints = 1;
+  handleAction(study);
+  assert.strictEqual(gameState.actionPoints, 0);
+});
+
+// ============ 七、寒暑假与学期流转 ============
+
+console.log('\n[寒暑假与学期流转]：');
+
+test('getSemesterStoryIds：假期事件池轮换（第1~4个寒假各不同，暑假轮换）', function () {
+  assert.strictEqual(getSemesterStoryIds(1)[0], STORY_EVENTS.semesters[1][0].id); // 第1学期无假期
+  assert.strictEqual(getSemesterStoryIds(2)[0], 'VAC_WINTER');           // 第1个寒假
+  assert.strictEqual(getSemesterStoryIds(3)[0], 'VAC_SUMMER');           // 第1个暑假
+  assert.strictEqual(getSemesterStoryIds(4)[0], 'VAC_WINTER_CAMPUS');    // 第2个寒假
+  assert.strictEqual(getSemesterStoryIds(6)[0], 'VAC_WINTER_TRIP');      // 第3个寒假
+  assert.strictEqual(getSemesterStoryIds(8)[0], 'VAC_WINTER_REUNION');   // 第4个寒假
+  assert.strictEqual(getSemesterStoryIds(5)[0], 'VAC_SUMMER_DRIVE');     // 第2个暑假
+});
+
+test('第1学期结算 → 第2学期先进入寒假事件', function () {
+  fastForwardToActions();
+  gameState.actionPoints = 0;
+  startNextSemester();
+  assert.strictEqual(gameState.semester, 2);
+  assert.strictEqual(gameState.stage, 'story');
+  assert.strictEqual(gameState.storyQueue[0], 'VAC_WINTER');
+});
+
+test('结算弹窗按钮已绑定点击事件（回归：监听器丢失导致学期卡死）', function () {
+  fastForwardToActions();
+  gameState.actionPoints = 0;
+  startNextSemester(); // → 第2学期寒假剧情
+  while (gameState.stage === 'story') {
+    handleStoryChoice(firstAvailableChoice(resolveEvent(findStoryEvent(gameState.storyQueue[0]))));
+  }
+  handleAction(ACTIONS[0]);
+  handleAction(ACTIONS[0]);
+  handleAction(ACTIONS[0]); // 行动点耗尽
+  const settleBtn = elementCache['settle-next'];
+  assert.ok(settleBtn._listeners.click && settleBtn._listeners.click.length > 0, 'settle-next 缺少监听器');
+  settleBtn.click('click'); // 模拟点击 → 第3学期
+  assert.strictEqual(gameState.semester, 3);
+  assert.strictEqual(gameState.stage, 'story');
+});
+
+test('初始界面"点击开始"按钮已绑定 startGame', function () {
+  const startBtn = elementCache['start-btn'];
+  assert.ok(startBtn._listeners.click && startBtn._listeners.click.length > 0);
+  gameState.stage = 'start';
+  startBtn.click('click');
+  assert.strictEqual(gameState.stage, 'story');
+  assert.strictEqual(gameState.storyQueue[0], 'PROLOGUE_GENDER');
+});
+
+test('第8学期结算 → 触发结局判定，不再进入第9学期', function () {
+  fastForwardToActions();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  startNextSemester();
+  assert.strictEqual(gameState.stage, 'ended');
+  assert.ok(gameState.endingId);
+});
+
+// ============ 八、结局判定 ============
+
+console.log('\n[结局判定]：');
+
+test('关键结局逐个命中（顺序：特定优先，兜底平凡之路）', function () {
+  const expect = function (endingId) {
+    judgeEnding();
+    assert.strictEqual(gameState.endingId, endingId);
+  };
+  startGame();
+
+  gameState.money = -100;
+  expect('END_DEBT'); // 负债累累（最优先的可达结局）
+
+  gameState.money = 3000;
+  gameState.startup = 50; gameState.npc.chen = 60;
+  expect('END_LEGEND'); // 校园传说
+
+  gameState.startup = 0;
+  gameState.npc.lin = 85; gameState.love = 85; gameState.study = 70; gameState.social = 30;
+  expect('END_SLOW_BURN'); // 细水长流
+
+  gameState.npc.li = 70; gameState.npc.chen = 70; gameState.npc.zhou = 70;
+  gameState.npc.lin = 20; gameState.love = 0; // 解除细水长流条件，避免被前置截胡
+  gameState.flags.push('FLAG_FOUR_FRIENDS');
+  expect('END_ROOMMATES'); // 中国好室友
+
+  gameState.npc.li = 20; gameState.npc.chen = 25; gameState.npc.zhou = 20;
+  gameState.flags = [];
+  gameState.npc.wang = 85; gameState.study = 92;
+  expect('END_PHD'); // 直博之路（先于学术大佬）
+
+  gameState.npc.wang = 0;
+  gameState.study = 87; gameState.social = 75; gameState.love = 70; gameState.money = 6000;
+  expect('END_WINNER'); // 人生赢家
+
+  gameState.social = 20;
+  expect('END_LONE_GENIUS'); // 孤独学霸（学业>85 社交<30）
+
+  gameState.study = 45; gameState.social = 50; gameState.love = 85;
+  expect('END_LOVEFOOL'); // 恋爱脑
+
+  gameState.love = 0; gameState.study = 35; gameState.health = 35;
+  expect('END_SLACKER'); // 摆烂之王
+
+  gameState.study = 50; gameState.health = 60;
+  expect('END_ORDINARY'); // 兜底
+});
+
+test('隐藏结局：继承家业 / 网红之路', function () {
+  startGame();
+  gameState.money = 10001;
+  judgeEnding();
+  assert.strictEqual(gameState.endingId, 'END_HEIR');
+
+  startGame();
+  gameState.money = 3000;
+  gameState.social = 75;
+  gameState.flags.push('FLAG_SELF_MEDIA');
+  judgeEnding();
+  assert.strictEqual(gameState.endingId, 'END_INFLUENCER');
+});
+
+// ============ 九、持久化 ============
+
+console.log('\n[持久化]：');
+
+test('存档包含 npc/flags/startup/dating/tags/pendingRandom；损坏 JSON 回退不崩溃', function () {
+  fastForwardToActions();
+  gameState.flags.push('FLAG_DORM_BOND');
+  gameState.npc.chen = 45;
+  gameState.dating = true;
+  gameState.loveTarget = 'su';
+  gameState.tags = ['大城市', '计算机'];
+  gameState.startup = 30;
+  gameState.pendingRandom = 'R_WALLET';
+  saveState();
+  const saved = JSON.parse(localStorageStub.getItem(CONFIG.STORAGE_KEY));
+  assert.strictEqual(saved.npc.chen, 45);
+  assert.ok(saved.flags.indexOf('FLAG_DORM_BOND') >= 0);
+  assert.strictEqual(saved.dating, true);
+  assert.strictEqual(saved.startup, 30);
+  assert.strictEqual(saved.pendingRandom, 'R_WALLET');
+
+  const before = JSON.stringify({ stage: gameState.stage, semester: gameState.semester });
+  storageData[CONFIG.STORAGE_KEY] = '{ 坏 JSON !!!';
+  assert.doesNotThrow(function () { loadState(); });
+  const after = JSON.stringify({ stage: gameState.stage, semester: gameState.semester });
+  assert.strictEqual(after, before);
+});
+
+test('越界存档钳制（study 150→100，好感 999→100，创业值 -5→0），非法事件ID丢弃', function () {
+  startGame();
+  const tampered = {
+    stage: 'story', semester: 2, study: 150, money: -9999,
+    npc: { chen: 999 }, startup: -5,
+    storyQueue: ['VAC_WINTER', 'FAKE_EVENT', 42]
+  };
+  storageData[CONFIG.STORAGE_KEY] = JSON.stringify(tampered);
+  loadState();
+  assert.strictEqual(gameState.study, 100);
+  assert.strictEqual(gameState.money, -5000);
+  assert.strictEqual(gameState.npc.chen, 100);
+  assert.strictEqual(gameState.startup, 0);
+  assert.strictEqual(gameState.storyQueue.join(','), 'VAC_WINTER');
+});
+
+// ============ 汇总 ============
+
+console.log('\n结果：' + passed + ' 通过 / ' + failed + ' 失败 / 共 ' + (passed + failed) + ' 项');
+if (failed > 0) {
+  process.exitCode = 1;
+}

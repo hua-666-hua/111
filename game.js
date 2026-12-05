@@ -1,27 +1,185 @@
-// 《宿舍怪谈》核心游戏逻辑
+// 《大学人生模拟器》核心引擎 v2：剧情事件 + NPC好感 + flag连锁 + 行动点 + 结局判定
+// 流程：序章（出身/专业）→ 学期剧情事件（含变体/条件选项）→ 行动点分配（含随机事件）→ 学期结算 → 寒暑假 → 下一学期 → 结局
 // 遵循 .trae/rules/project_rules.md：常量取自 config.js，状态为全局对象并即时持久化，读取 localStorage 用 try-catch
 
 // ============ 核心状态（全局对象） ============
 
 const gameState = {
-  currentNode: 'START',
-  sanity: CONFIG.INITIAL_SANITY,
-  clues: []
-  
+  stage: 'start',               // start：初始界面 | story：剧情事件 | playing：行动点分配 | ended：结局
+  semester: CONFIG.SEMESTER_INITIAL,
+  actionPoints: CONFIG.ACTION_POINTS_PER_SEMESTER,
+  storyQueue: [],               // 待触发的事件 ID 队列（含寒暑假事件）
+  pendingRandom: null,          // 行动阶段挂起的随机事件 ID（需玩家选择）
+  currentEventText: null,       // 突发事件文本（自动结算型）
+  lastResultText: null,         // 上一次选项的概率结果文本
+  endingId: null,
+  npc: {},                      // NPC 好感（键来自 NPCS）
+  flags: [],                    // 已获得的连锁标记
+  startup: CONFIG.STARTUP_INITIAL, // 创业值（隐藏资源）
+  dating: false,                // 恋爱线是否已开启
+  loveTarget: null,             // 恋爱对象 NPC id
+  gender: null,                 // 视角性别（'male'/'female'），由序章选择；决定室友与恋爱线阵容
+  tags: []                      // 开局关键选择（出身、专业等，用于结局回顾）
 };
 
-// ============ 持久化 ============
+// 六维属性初始值全部来自 CONFIG.ATTRS
+CONFIG.ATTRS.forEach(function (attr) {
+  gameState[attr.key] = attr.initial;
+});
+// NPC 好感初始值全部来自 NPCS
+Object.keys(NPCS).forEach(function (key) {
+  gameState.npc[key] = NPCS[key].initial;
+});
 
-function clampSanity(value) {
-  return Math.max(CONFIG.MIN_SANITY, Math.min(CONFIG.MAX_SANITY, value));
+// ============ 基础查询与钳制 ============
+
+function clampAttr(value, attr) {
+  return Math.max(attr.min, Math.min(attr.max, value));
 }
+
+function findAttrMeta(key) {
+  for (let i = 0; i < CONFIG.ATTRS.length; i++) {
+    if (CONFIG.ATTRS[i].key === key) return CONFIG.ATTRS[i];
+  }
+  return null;
+}
+
+function findNpc(id) {
+  return Object.prototype.hasOwnProperty.call(NPCS, id) ? NPCS[id] : null;
+}
+
+function findEnding(endingId) {
+  for (let i = 0; i < ENDINGS.length; i++) {
+    if (ENDINGS[i].id === endingId) return ENDINGS[i];
+  }
+  return null;
+}
+
+function findStoryEvent(id) {
+  // 搜索组：序章 + 支线（恋爱相遇等 goto 事件）+ 各学期 + 寒暑假事件池
+  const groups = [STORY_EVENTS.prologue, STORY_EVENTS.side];
+  const semesters = STORY_EVENTS.semesters;
+  for (const key in semesters) groups.push(semesters[key]);
+  groups.push(VACATIONS.winter, VACATIONS.summer);
+  for (let g = 0; g < groups.length; g++) {
+    const list = Array.isArray(groups[g]) ? groups[g] : [groups[g]];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+  }
+  return null;
+}
+
+function findRandomEvent(id) {
+  for (let i = 0; i < RANDOM_EVENTS.length; i++) {
+    if (RANDOM_EVENTS[i].id === id) return RANDOM_EVENTS[i];
+  }
+  return null;
+}
+
+// 某学期开场的剧情队列：寒暑假事件（第 2 学期起，池内按出现序号轮换） + 该学期主事件
+function getSemesterStoryIds(semester) {
+  const ids = [];
+  if (semester > CONFIG.SEMESTER_INITIAL) {
+    const isWinter = (semester - 1) % 2 === 1;
+    const pool = isWinter ? VACATIONS.winter : VACATIONS.summer;
+    // 第几个寒假/暑假：寒假在第2/4/6/8学期前（第1~4个），暑假在第3/5/7学期前（第1~3个）
+    const vacIndex = isWinter ? Math.floor(semester / 2) - 1 : Math.floor((semester - 1) / 2) - 1;
+    const vac = pool[vacIndex % pool.length];
+    if (vac) ids.push(vac.id);
+  }
+  const list = STORY_EVENTS.semesters[semester];
+  if (list) {
+    for (let i = 0; i < list.length; i++) ids.push(list[i].id);
+  }
+  return ids;
+}
+
+// ============ 条件判定（选项 requires / 变体 req / 结局 cond 共用） ============
+// 返回 { ok, hints }；hints 为未满足条件的可读文案数组
+
+function checkCond(cond) {
+  const hints = [];
+  if (!cond) return { ok: true, hints: hints };
+  let ok = true;
+  let i, key;
+
+  if (cond.any) {
+    let anyOk = false;
+    const anyHints = [];
+    for (i = 0; i < cond.any.length; i++) {
+      const sub = checkCond(cond.any[i]);
+      if (sub.ok) { anyOk = true; break; }
+      if (sub.hints.length > 0) anyHints.push(sub.hints.join('，'));
+    }
+    if (!anyOk) { ok = false; hints.push(anyHints.join(' 或 ')); }
+  }
+  if (cond.attrs) {
+    for (key in cond.attrs) {
+      const attr = findAttrMeta(key);
+      if (gameState[key] < cond.attrs[key]) {
+        ok = false;
+        hints.push((attr ? attr.label : key) + ' ≥ ' + cond.attrs[key]);
+      }
+    }
+  }
+  if (cond.attrsBelow) {
+    for (key in cond.attrsBelow) {
+      const attr2 = findAttrMeta(key);
+      if (gameState[key] >= cond.attrsBelow[key]) {
+        ok = false;
+        hints.push((attr2 ? attr2.label : key) + ' < ' + cond.attrsBelow[key]);
+      }
+    }
+  }
+  if (cond.npc) {
+    for (key in cond.npc) {
+      const npc = findNpc(key);
+      if (!npc || gameState.npc[key] < cond.npc[key]) {
+        ok = false;
+        hints.push((npc ? npc.name : key) + '好感 ≥ ' + cond.npc[key]);
+      }
+    }
+  }
+  if (cond.npcAny) {
+    let met = false;
+    const names = [];
+    for (key in cond.npcAny) {
+      const npc2 = findNpc(key);
+      names.push(npc2 ? npc2.name : key);
+      if (npc2 && gameState.npc[key] >= cond.npcAny[key]) { met = true; }
+    }
+    if (!met) { ok = false; hints.push(names.join(' 或 ') + '好感达标'); }
+  }
+  if (cond.flags) {
+    for (i = 0; i < cond.flags.length; i++) {
+      if (gameState.flags.indexOf(cond.flags[i]) < 0) {
+        ok = false;
+        hints.push('标记【' + (FLAG_LABELS[cond.flags[i]] || cond.flags[i]) + '】');
+      }
+    }
+  }
+  if (cond.dating && !gameState.dating) {
+    ok = false;
+    hints.push('已开启恋爱线');
+  }
+  if (typeof cond.startup === 'number' && gameState.startup < cond.startup) {
+    ok = false;
+    hints.push('创业值 ≥ ' + cond.startup);
+  }
+  if (cond.gender && gameState.gender !== cond.gender) {
+    ok = false;
+    hints.push(cond.gender === 'female' ? '需女生视角' : '需男生视角');
+  }
+  return { ok: ok, hints: hints };
+}
+
+// ============ 持久化 ============
 
 function saveState() {
   try {
     localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(gameState));
-  } catch (e) {
-    // 写入失败（如隐私模式）不影响游戏进行
-  }
+  } catch (e) { /* 写入失败不影响游戏进行 */ }
 }
 
 function loadState() {
@@ -30,191 +188,564 @@ function loadState() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return;
-    if (typeof parsed.currentNode === 'string' && storyData[parsed.currentNode]) {
-      gameState.currentNode = parsed.currentNode;
+
+    if (parsed.stage === 'start' || parsed.stage === 'playing' ||
+        parsed.stage === 'story' || parsed.stage === 'ended') {
+      gameState.stage = parsed.stage;
     }
-    if (typeof parsed.sanity === 'number') {
-      gameState.sanity = clampSanity(parsed.sanity);
+    if (typeof parsed.semester === 'number' && parsed.semester >= CONFIG.SEMESTER_INITIAL) {
+      gameState.semester = parsed.semester;
     }
-    if (Array.isArray(parsed.clues)) {
-      gameState.clues = parsed.clues.filter(function (c) { return typeof c === 'string'; });
+    if (typeof parsed.actionPoints === 'number' &&
+        parsed.actionPoints >= 0 && parsed.actionPoints <= CONFIG.ACTION_POINTS_PER_SEMESTER) {
+      gameState.actionPoints = parsed.actionPoints;
     }
-  } catch (e) {
-    // JSON 解析失败，按无存档处理，保留初始状态
+    gameState.storyQueue = [];
+    if (Array.isArray(parsed.storyQueue)) {
+      for (let i = 0; i < parsed.storyQueue.length; i++) {
+        if (typeof parsed.storyQueue[i] === 'string' && findStoryEvent(parsed.storyQueue[i])) {
+          gameState.storyQueue.push(parsed.storyQueue[i]);
+        }
+      }
+    }
+    if (typeof parsed.pendingRandom === 'string' && findRandomEvent(parsed.pendingRandom)) {
+      gameState.pendingRandom = parsed.pendingRandom;
+    } else {
+      gameState.pendingRandom = null;
+    }
+    gameState.currentEventText = typeof parsed.currentEventText === 'string' ? parsed.currentEventText : null;
+    gameState.lastResultText = typeof parsed.lastResultText === 'string' ? parsed.lastResultText : null;
+    if (typeof parsed.endingId === 'string' && findEnding(parsed.endingId)) {
+      gameState.endingId = parsed.endingId;
+    } else {
+      gameState.endingId = null;
+    }
+    gameState.npc = {};
+    Object.keys(NPCS).forEach(function (key) {
+      gameState.npc[key] = NPCS[key].initial;
+      if (typeof parsed.npc === 'object' && parsed.npc && typeof parsed.npc[key] === 'number') {
+        gameState.npc[key] = Math.max(0, Math.min(100, parsed.npc[key]));
+      }
+    });
+    gameState.flags = [];
+    if (Array.isArray(parsed.flags)) {
+      for (let j = 0; j < parsed.flags.length; j++) {
+        if (typeof parsed.flags[j] === 'string' && gameState.flags.indexOf(parsed.flags[j]) < 0) {
+          gameState.flags.push(parsed.flags[j]);
+        }
+      }
+    }
+    gameState.startup = CONFIG.STARTUP_INITIAL;
+    if (typeof parsed.startup === 'number') {
+      gameState.startup = Math.max(0, Math.min(CONFIG.STARTUP_MAX, parsed.startup));
+    }
+    gameState.tags = [];
+    if (Array.isArray(parsed.tags)) {
+      for (let k = 0; k < parsed.tags.length; k++) {
+        if (typeof parsed.tags[k] === 'string') gameState.tags.push(parsed.tags[k]);
+      }
+    }
+    gameState.dating = parsed.dating === true;
+    gameState.loveTarget = (typeof parsed.loveTarget === 'string' && findNpc(parsed.loveTarget)) ? parsed.loveTarget : null;
+    gameState.gender = (parsed.gender === 'male' || parsed.gender === 'female') ? parsed.gender : null;
+    CONFIG.ATTRS.forEach(function (attr) {
+      if (typeof parsed[attr.key] === 'number') {
+        gameState[attr.key] = clampAttr(parsed[attr.key], attr);
+      }
+    });
+  } catch (e) { /* JSON 解析失败，按无存档处理 */ }
+}
+
+// ============ 渲染 ============
+
+const textAreaEl = document.getElementById('text-area');
+const choicesAreaEl = document.getElementById('choices-area');
+const startScreenEl = document.getElementById('start-screen');
+
+const attrFillEls = {};
+const attrValueEls = {};
+CONFIG.ATTRS.forEach(function (attr) {
+  attrFillEls[attr.key] = document.getElementById('attr-fill-' + attr.key);
+  attrValueEls[attr.key] = document.getElementById('attr-value-' + attr.key);
+  if (attrFillEls[attr.key]) {
+    attrFillEls[attr.key].classList.add('attr-fill-' + attr.key); // 每个属性挂载专属配色类
   }
+});
+
+// 行动阶段文字区：学期/行动点 + 突发事件 + 低健康/低心情警告
+function buildPlayingText() {
+  let header = '第 ' + gameState.semester + ' 学期 · 剩余行动点 ' +
+    gameState.actionPoints + ' / ' + CONFIG.ACTION_POINTS_PER_SEMESTER;
+  if (gameState.currentEventText) {
+    header += '\n\n【突发事件】' + gameState.currentEventText;
+  }
+  if (gameState.lastResultText) {
+    header += '\n\n【结果】' + gameState.lastResultText;
+  }
+  if (gameState.health < CONFIG.HEALTH_WARN_BELOW) {
+    header += '\n\n【警告】你的健康已经亮起红灯，再这样下去身体会垮掉的。';
+  }
+  if (gameState.mood < CONFIG.MOOD_WARN_BELOW) {
+    header += '\n\n【提示】最近的心情低到了谷底，也许该让自己喘口气。';
+  }
+  return header;
 }
 
-function recordUnlockedEnding(nodeId) {
-  const list = readUnlockedEndings();
-  if (!list.includes(nodeId)) {
-    list.push(nodeId);
-    try {
-      localStorage.setItem(CONFIG.UNLOCKED_ENDINGS_KEY, JSON.stringify(list));
-    } catch (e) {
-      // 写入失败时忽略，不影响结局展示
+function renderState() {
+  if (gameState.stage === 'ended') {
+    // 结局阶段：文字区保持结局文案，仅刷新属性面板
+  } else if (gameState.stage === 'story') {
+    textAreaEl.textContent = buildStoryText();
+  } else if (gameState.stage === 'playing' && gameState.pendingRandom) {
+    // 行动阶段挂起随机事件：文字区优先展示事件文本
+    const ev = findRandomEvent(gameState.pendingRandom);
+    let t = ev ? ev.text : '';
+    if (gameState.currentEventText) {
+      t = '【突发事件】' + gameState.currentEventText + '\n\n' + t;
     }
-  }
-}
-
-// ============ 解谜机制（N2A 门牌谜题） ============
-
-const puzzleModalEl = document.getElementById('puzzle-modal');
-const puzzleQuestionEl = document.getElementById('puzzle-question');
-const puzzleInputEl = document.getElementById('puzzle-input');
-const puzzleMessageEl = document.getElementById('puzzle-message');
-const puzzleSubmitBtn = document.getElementById('puzzle-submit');
-const puzzleCancelBtn = document.getElementById('puzzle-cancel');
-
-let puzzleLocked = false; // 防抖锁：true 期间忽略提交
-
-function openPuzzleModal() {
-  puzzleQuestionEl.textContent = CONFIG.PUZZLE.QUESTION;
-  puzzleInputEl.value = '';
-  puzzleMessageEl.textContent = '';
-  puzzleModalEl.classList.remove('hidden');
-  puzzleInputEl.focus();
-}
-
-function closePuzzleModal() {
-  puzzleModalEl.classList.add('hidden');
-}
-
-function unlockPuzzleButton() {
-  puzzleLocked = false;
-  puzzleSubmitBtn.disabled = false;
-}
-
-function addClueIfAbsent(clue) {
-  if (clue && gameState.clues.indexOf(clue) === -1) {
-    gameState.clues.push(clue);
-  }
-}
-
-function submitPuzzle() {
-  // 【防抖核心】提交后立即锁死按钮 1.5 秒，防止连点重复扣理智
-  if (puzzleLocked) return;
-  puzzleLocked = true;
-  puzzleSubmitBtn.disabled = true;
-
-  const answer = puzzleInputEl.value.trim();
-
-  if (answer === CONFIG.PUZZLE.ANSWER) {
-    // 答对：获得线索，进入下一个剧情节点
-    addClueIfAbsent(CONFIG.PUZZLE.CLUE_ON_ENTER);
-    addClueIfAbsent(CONFIG.PUZZLE.CLUE_ON_CORRECT);
-    closePuzzleModal();
-    setTimeout(unlockPuzzleButton, CONFIG.PUZZLE.DEBOUNCE_MS);
-    gameState.currentNode = CONFIG.PUZZLE.NEXT_NODE;
-    saveState();
-    renderNode(CONFIG.PUZZLE.NEXT_NODE);
+    textAreaEl.textContent = t;
   } else {
-    // 答错：理智受损，允许重试
-    gameState.sanity = clampSanity(gameState.sanity + CONFIG.PUZZLE.WRONG_SANITY_DELTA);
-    renderSidebar();
-    saveState();
-
-    if (gameState.sanity < CONFIG.ENDING_THRESHOLD_BAD) {
-      // 理智跌破底线：按 spec 第 4 节坠入坏结局
-      puzzleMessageEl.textContent = '你的意识开始溃散……';
-      setTimeout(function () {
-        closePuzzleModal();
-        unlockPuzzleButton();
-        gameState.currentNode = 'ENDING_C';
-        saveState();
-        renderNode('ENDING_C');
-      }, CONFIG.PUZZLE.DEBOUNCE_MS);
-    } else {
-      puzzleMessageEl.textContent = CONFIG.PUZZLE.WRONG_MESSAGE;
-      setTimeout(unlockPuzzleButton, CONFIG.PUZZLE.DEBOUNCE_MS);
+    textAreaEl.textContent = buildPlayingText();
+  }
+  CONFIG.ATTRS.forEach(function (attr) {
+    const value = gameState[attr.key];
+    if (attrValueEls[attr.key]) {
+      // 芯片类属性（金钱/恋爱值）以 图标+数字 展示，其余仅展示数字
+      attrValueEls[attr.key].textContent = attr.display === 'chip' ? attr.icon + ' ' + value : value;
     }
-  }
-}
-
-puzzleSubmitBtn.addEventListener('click', submitPuzzle);
-
-// 输入框内按回车等同点击提交（同样受防抖锁约束）
-puzzleInputEl.addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    submitPuzzle();
-  }
-});
-
-// 离开谜题：不惩罚，返回原节点继续
-puzzleCancelBtn.addEventListener('click', closePuzzleModal);
-
-// ============ 结局图鉴 ============
-
-const galleryBtnEl = document.getElementById('gallery-btn');
-const galleryModalEl = document.getElementById('gallery-modal');
-const galleryListEl = document.getElementById('gallery-list');
-const galleryCloseEl = document.getElementById('gallery-close');
-
-function readUnlockedEndings() {
-  try {
-    const raw = localStorage.getItem(CONFIG.UNLOCKED_ENDINGS_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch (e) {
-    // JSON 解析失败按空图鉴处理
-    return [];
-  }
-}
-
-function openGallery() {
-  galleryListEl.textContent = '';
-  const unlocked = readUnlockedEndings();
-
-  // 依 storyData 中结局节点声明顺序展示
-  Object.keys(storyData).forEach(function (nodeId) {
-    const node = storyData[nodeId];
-    if (!node.isEnding) return;
-
-    const item = document.createElement('div');
-    item.className = 'gallery-item';
-
-    const nameEl = document.createElement('div');
-    nameEl.className = 'gallery-name';
-
-    const descEl = document.createElement('div');
-    descEl.className = 'gallery-desc';
-
-    if (unlocked.includes(nodeId)) {
-      nameEl.textContent = node.endingName;
-      nameEl.classList.add('unlocked', 'ending-' + node.endingType);
-      descEl.textContent = node.endingDesc;
-    } else {
-      nameEl.textContent = '？？？（黑影）';
-      descEl.textContent = '尚未解锁的结局。';
-    }
-
-    item.appendChild(nameEl);
-    item.appendChild(descEl);
-    galleryListEl.appendChild(item);
+    // 芯片类属性无进度条；进度条属性按 min/max 计算百分比并做低值警示
+    if (attr.display === 'chip' || !attrFillEls[attr.key]) return;
+    const p = ((value - attr.min) / (attr.max - attr.min)) * 100;
+    attrFillEls[attr.key].style.width = p + '%';
+    attrFillEls[attr.key].classList.toggle('attr-danger', p < CONFIG.ATTR_LOW_THRESHOLD);
   });
-
-  galleryModalEl.classList.remove('hidden');
 }
 
-galleryBtnEl.addEventListener('click', openGallery);
-galleryCloseEl.addEventListener('click', function () {
-  galleryModalEl.classList.add('hidden');
-});
+// 剧情文本（变体已解析；上一选项的概率结果文本作为前缀展示一次）
+function buildStoryText() {
+  const event = findStoryEvent(gameState.storyQueue[0]);
+  if (!event) return '';
+  const resolved = resolveEvent(event);
+  let text = resolved.text;
+  if (gameState.lastResultText) {
+    text = '【结果】' + gameState.lastResultText + '\n\n' + text;
+  }
+  return text;
+}
 
-// ============ 环境音效开关 ============
-// 若 CONFIG.AUDIO.SRC 配置了音频文件则用 new Audio() 循环播放；
-// 留空则用 Web Audio API 合成低频心跳声（无需任何音频文件与第三方库）。
+function effectText(effects) {
+  const parts = [];
+  Object.keys(effects).forEach(function (key) {
+    const attr = findAttrMeta(key);
+    const label = attr ? attr.label : (key === 'startup' ? '创业值' : key);
+    const v = effects[key];
+    parts.push(label + ' ' + (v >= 0 ? '+' : '') + v);
+  });
+  return parts.join('，');
+}
+
+// ============ 效果结算（属性 / 创业值 / 好感 / 标记 / 恋爱线） ============
+
+function applyEffects(effects) {
+  Object.keys(effects || {}).forEach(function (key) {
+    const attr = findAttrMeta(key);
+    if (attr) {
+      gameState[key] = clampAttr(gameState[key] + effects[key], attr);
+    } else if (key === 'startup') {
+      gameState.startup = Math.max(0, Math.min(CONFIG.STARTUP_MAX, gameState.startup + effects[key]));
+    }
+  });
+}
+
+function applyNpcEffects(npcEffects) {
+  Object.keys(npcEffects || {}).forEach(function (key) {
+    if (findNpc(key)) {
+      gameState.npc[key] = Math.max(0, Math.min(100, gameState.npc[key] + npcEffects[key]));
+    }
+  });
+}
+
+function applyFlags(flag) {
+  if (!flag) return;
+  const list = Array.isArray(flag) ? flag : [flag];
+  list.forEach(function (f) {
+    if (gameState.flags.indexOf(f) < 0) gameState.flags.push(f);
+  });
+}
+
+// 应用一次选项 / 变体的完整效果，返回结果文本（可能来自概率分组）
+function applyChoiceEffects(choice) {
+  applyEffects(choice.effects);
+  applyNpcEffects(choice.npc);
+  applyFlags(choice.flag);
+  if (choice.tag) gameState.tags.push(choice.tag);
+  if (choice.setGender) gameState.gender = choice.setGender; // 视角性别（序章选择）
+  if (choice.setDating) {
+    gameState.dating = true;
+    gameState.loveTarget = choice.setDating;
+  }
+  if (choice.closeDating) {
+    gameState.dating = false;
+    gameState.loveTarget = null;
+    gameState.love = 0; // 分手：恋爱值归零
+  }
+  let resultText = choice.resultText || null;
+  // 概率结果组：按 chance 累积掷骰，最后一项为兜底
+  if (choice.outcomes && choice.outcomes.length > 0) {
+    const roll = Math.random();
+    let acc = 0;
+    let picked = choice.outcomes[choice.outcomes.length - 1];
+    for (let i = 0; i < choice.outcomes.length; i++) {
+      acc += choice.outcomes[i].chance || 0;
+      if (roll < acc) { picked = choice.outcomes[i]; break; }
+    }
+    applyEffects(picked.effects);
+    applyNpcEffects(picked.npc);
+    applyFlags(picked.flag);
+    if (picked.resultText) resultText = picked.resultText;
+  }
+  gameState.lastResultText = resultText;
+  return resultText;
+}
+
+// ============ 行动点分配阶段 ============
+
+function renderChoices() {
+  choicesAreaEl.textContent = '';
+  if (gameState.stage !== 'playing') return;
+  // 挂起的随机事件优先渲染，选择完毕后才回到行动按钮
+  if (gameState.pendingRandom) {
+    const event = findRandomEvent(gameState.pendingRandom);
+    if (event) {
+      renderEventOptions(event.choices);
+      return;
+    }
+  }
+  if (gameState.actionPoints <= 0) return;
+  ACTIONS.forEach(function (action) {
+    const cond = checkCond(action.requires);
+    const btn = document.createElement('button');
+    btn.textContent = action.label + '（' + effectText(action.effects) + '）' +
+      (cond.ok ? '' : '（需要 ' + cond.hints.join('，') + '）');
+    if (!cond.ok) {
+      btn.disabled = true;
+      btn.classList.add('choice-locked');
+    }
+    btn.addEventListener('click', function () { handleAction(action); });
+    choicesAreaEl.appendChild(btn);
+  });
+}
+
+function handleAction(action) {
+  if (gameState.stage !== 'playing') return;
+  if (gameState.actionPoints <= 0) return;
+  if (!checkCond(action.requires).ok) return;
+
+  applyEffects(action.effects);
+  playClickSound();
+  gameState.actionPoints -= 1;
+  saveState();
+  renderState();
+  if (gameState.actionPoints <= 0) {
+    openSettleModal();
+  } else {
+    renderChoices();
+  }
+}
+
+// ============ 剧情事件阶段 ============
+
+// 解析事件变体：返回 { text, choices, effects, npc }
+function resolveEvent(event) {
+  if (event.variants) {
+    for (let i = 0; i < event.variants.length; i++) {
+      const variant = event.variants[i];
+      if (checkCond(variant.req).ok) return variant;
+    }
+    return event.variants[event.variants.length - 1];
+  }
+  return event;
+}
+
+function showStoryEvent() {
+  if (gameState.storyQueue.length === 0 || !findStoryEvent(gameState.storyQueue[0])) {
+    beginActionPhase();
+    return;
+  }
+  gameState.stage = 'story';
+  const resolved = resolveEvent(findStoryEvent(gameState.storyQueue[0]));
+  // 变体自带的自动效果（如体测、答辩结果）随展示立即结算
+  if (resolved.effects || resolved.npc) {
+    applyEffects(resolved.effects);
+    applyNpcEffects(resolved.npc);
+  }
+  saveState();
+  renderState();
+  renderStoryChoices(resolved);
+  // 上一选项的概率结果文本已作为前缀展示，用后即清
+  gameState.lastResultText = null;
+  saveState();
+}
+
+// 渲染一组事件选项（条件未满足灰显；隐藏选项不显示；无选项时给"继续"）
+function renderEventOptions(choices) {
+  choicesAreaEl.textContent = '';
+  const valid = [];
+  (choices || []).forEach(function (choice) {
+    const cond = checkCond(choice.requires);
+    if (choice.hidden && !cond.ok) return; // 隐藏选项：条件未满足直接隐藏
+    valid.push({ choice: choice, cond: cond });
+  });
+  valid.forEach(function (item) {
+    const btn = document.createElement('button');
+    btn.textContent = item.choice.label +
+      (item.cond.ok ? '' : '（需要 ' + item.cond.hints.join('，') + '）');
+    if (!item.cond.ok) {
+      btn.disabled = true;
+      btn.classList.add('choice-locked');
+    }
+    btn.addEventListener('click', function () {
+      // 剧情阶段走剧情处理；行动阶段挂起的随机事件走随机事件处理
+      if (gameState.stage === 'story') {
+        handleStoryChoice(item.choice);
+      } else {
+        handleRandomChoice(item.choice);
+      }
+    });
+    choicesAreaEl.appendChild(btn);
+  });
+  // 无可选项（纯叙事事件）：给"继续"按钮推进队列
+  if (valid.length === 0) {
+    const cont = document.createElement('button');
+    cont.textContent = '继续';
+    cont.addEventListener('click', function () {
+      if (gameState.stage !== 'story') return;
+      gameState.storyQueue.shift();
+      saveState();
+      advanceAfterStory();
+    });
+    choicesAreaEl.appendChild(cont);
+  }
+}
+
+function renderStoryChoices(resolved) {
+  choicesAreaEl.textContent = '';
+  if (gameState.stage !== 'story') return;
+  renderEventOptions(resolved.choices);
+}
+
+function advanceAfterStory() {
+  if (gameState.storyQueue.length > 0) {
+    showStoryEvent();
+  } else {
+    beginActionPhase();
+  }
+}
+
+// 剧情选择：结算效果 → 队列推进；全部选完进入行动点分配阶段
+function handleStoryChoice(choice) {
+  if (gameState.stage !== 'story') return;
+  if (!checkCond(choice.requires).ok) return; // 与 UI 灰显一致，逻辑层同样不可绕过条件
+  playClickSound();
+  applyChoiceEffects(choice);
+  gameState.storyQueue.shift();
+  // goto 选项：把支线事件插入队列头部，紧随当前事件播放
+  if (choice.goto && findStoryEvent(choice.goto)) {
+    gameState.storyQueue.unshift(choice.goto);
+  }
+  saveState();
+  advanceAfterStory();
+}
+
+// 进入行动点分配阶段：重置行动点，掷随机事件
+function beginActionPhase() {
+  gameState.stage = 'playing';
+  gameState.actionPoints = CONFIG.ACTION_POINTS_PER_SEMESTER;
+  maybeTriggerEvents();
+  saveState();
+  renderState();
+  renderChoices();
+}
+
+// ============ 随机事件（带选项）与突发事件（自动结算） ============
+
+function maybeTriggerEvents() {
+  gameState.pendingRandom = null;
+  // 1) 带选项的随机事件：挂起，由玩家在行动阶段先作选择
+  if (RANDOM_EVENTS.length > 0 && Math.random() < CONFIG.RANDOM_STORY_CHANCE) {
+    gameState.pendingRandom = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)].id;
+  }
+  // 2) 突发事件：自动结算，文案显示在文字区
+  gameState.currentEventText = null;
+  if (SUDDEN_EVENTS.length > 0 && Math.random() < CONFIG.RANDOM_EVENT_CHANCE) {
+    const event = SUDDEN_EVENTS[Math.floor(Math.random() * SUDDEN_EVENTS.length)];
+    applyEffects(event.effects);
+    applyNpcEffects(event.npc);
+    gameState.currentEventText = event.text;
+  }
+  saveState();
+}
+
+// 行动阶段选择随机事件选项
+function handleRandomChoice(choice) {
+  if (gameState.stage !== 'playing' || !gameState.pendingRandom) return;
+  if (!checkCond(choice.requires).ok) return;
+  playClickSound();
+  applyChoiceEffects(choice);
+  gameState.pendingRandom = null;
+  saveState();
+  renderState();
+  renderChoices();
+}
+
+// ============ 学期末结算 ============
+
+const settleModalEl = document.getElementById('settle-modal');
+const settleTextEl = document.getElementById('settle-text');
+const settleNextEl = document.getElementById('settle-next');
+
+// 结算弹窗"进入下一学期"按钮（绑定必须存在，否则学期无法流转）
+settleNextEl.addEventListener('click', startNextSemester);
+
+function openSettleModal() {
+  choicesAreaEl.textContent = '';
+  const summary = CONFIG.ATTRS.map(function (attr) {
+    return attr.label + ' ' + gameState[attr.key];
+  }).join('　');
+  const titles = [];
+  if (gameState.study > CONFIG.TITLE_STUDY_ABOVE) titles.push('【学霸】');
+  if (gameState.social > CONFIG.TITLE_SOCIAL_ABOVE) titles.push('【社交达人】');
+  const titleText = titles.length > 0 ? '\n本学期获得称号：' + titles.join('、') : '';
+  settleTextEl.textContent = '第 ' + gameState.semester + ' 学期结束。\n' +
+    '半年时光一晃而过，你的属性是：\n' + summary + titleText;
+  settleModalEl.classList.remove('hidden');
+}
+
+// 结算确认：进入下一学期（寒暑假 → 剧情事件 → 行动阶段）或触发结局判定
+function startNextSemester() {
+  settleModalEl.classList.add('hidden');
+  if (gameState.semester >= CONFIG.SEMESTER_MAX) {
+    judgeEnding();
+    return;
+  }
+  gameState.semester += 1;
+  gameState.currentEventText = null;
+  gameState.storyQueue = getSemesterStoryIds(gameState.semester);
+  if (gameState.storyQueue.length > 0) {
+    showStoryEvent();
+  } else {
+    beginActionPhase();
+  }
+}
+
+// ============ 结局判定与展示 ============
+
+// 结局视角化：女生视角优先使用 condFemale / textFemale（角色阵容互换）
+function endingForView(ending) {
+  if (gameState.gender === 'female' && ending.condFemale) return ending.condFemale;
+  return ending.cond;
+}
+
+function judgeEnding() {
+  let picked = ENDINGS[ENDINGS.length - 1];
+  for (let i = 0; i < ENDINGS.length; i++) {
+    const cond = endingForView(ENDINGS[i]);
+    if (!cond || checkCond(cond).ok) {
+      picked = ENDINGS[i];
+      break;
+    }
+  }
+  showEnding(picked.id);
+}
+
+// 四年回顾：开局选择 + 获得的标记
+function buildRecap() {
+  const lines = [];
+  if (gameState.tags.length > 0) {
+    lines.push('出身/经历：' + gameState.tags.join('、'));
+  }
+  const flagNames = gameState.flags.map(function (f) {
+    return FLAG_LABELS[f] || f;
+  });
+  if (flagNames.length > 0) {
+    lines.push('获得标记：' + flagNames.join('、'));
+  }
+  const npcLines = Object.keys(NPCS).filter(function (key) {
+    return gameState.npc[key] > NPCS[key].initial;
+  }).map(function (key) {
+    return NPCS[key].name + ' ' + gameState.npc[key];
+  });
+  if (npcLines.length > 0) {
+    lines.push('结识的人：' + npcLines.join('、'));
+  }
+  return lines.length > 0 ? lines.join('\n') : '';
+}
+
+function showEnding(endingId) {
+  gameState.stage = 'ended';
+  gameState.endingId = endingId;
+  gameState.currentEventText = null;
+  gameState.lastResultText = null;
+  gameState.storyQueue = [];
+  gameState.pendingRandom = null;
+  saveState();
+
+  const ending = findEnding(endingId);
+  const endingText = (gameState.gender === 'female' && ending.textFemale) ? ending.textFemale : ending.text;
+  const recap = buildRecap();
+  textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
+    (recap ? '\n\n———— 四年回顾 ————\n' + recap : '');
+  renderState();
+
+  choicesAreaEl.textContent = '';
+  const banner = document.createElement('div');
+  banner.className = 'ending-banner';
+  banner.textContent = '—— ' + ending.name + ' ——';
+  choicesAreaEl.appendChild(banner);
+  const restartBtn = document.createElement('button');
+  restartBtn.textContent = '重新开始';
+  restartBtn.addEventListener('click', backToStart);
+  choicesAreaEl.appendChild(restartBtn);
+}
+
+function backToStart() {
+  gameState.stage = 'start';
+  gameState.endingId = null;
+  gameState.currentEventText = null;
+  gameState.lastResultText = null;
+  gameState.storyQueue = [];
+  gameState.pendingRandom = null;
+  saveState();
+  choicesAreaEl.textContent = '';
+  renderState();
+  startScreenEl.classList.remove('hidden');
+}
+
+// ============ 点击音效 ============
+// 轻快的"滴"声：优先播放 CONFIG.AUDIO.SRC 指定的音频文件；
+// 其次播放 index.html 中 #click-audio 元素（音效文件接口）；
+// 均未配置时用 Web Audio API 合成。右上角按钮可开关。
 
 const soundBtnEl = document.getElementById('sound-btn');
+const clickAudioEl = document.getElementById('click-audio');
 
-let audioEl = null;          // 外部音频文件模式
-let audioCtx = null;         // Web Audio 合成模式
-let heartbeatTimer = null;
-let soundOn = false;
+let audioEl = null;
+let audioCtx = null;
+let soundOn = true; // 点击音效默认开启
+
+function syncSoundBtn() {
+  soundBtnEl.textContent = soundOn ? '音效：开' : '音效：关';
+  if (soundOn) {
+    soundBtnEl.classList.add('active');
+  } else {
+    soundBtnEl.classList.remove('active');
+  }
+}
 
 function getAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null; // 无 AudioContext 的环境（如自动化测试桩）静默跳过
   if (!audioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioCtx();
   }
   if (audioCtx.state === 'suspended') {
@@ -223,249 +754,104 @@ function getAudioContext() {
   return audioCtx;
 }
 
-// 单次"咚"：低频正弦波快速衰减
-function playThump(ctx, time) {
+// 播放一段短促的合成"滴"声
+function playSynthClick() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const durationSec = CONFIG.AUDIO.CLICK_DURATION_MS / 1000;
+  const t = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(55, time);
-  osc.frequency.exponentialRampToValueAtTime(32, time + 0.2);
-  gain.gain.setValueAtTime(0.001, time);
-  gain.gain.exponentialRampToValueAtTime(CONFIG.AUDIO.VOLUME, time + 0.03);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+  osc.frequency.setValueAtTime(CONFIG.AUDIO.CLICK_FREQ, t);
+  osc.frequency.exponentialRampToValueAtTime(CONFIG.AUDIO.CLICK_FREQ * 1.5, t + durationSec);
+  gain.gain.setValueAtTime(CONFIG.AUDIO.VOLUME, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + durationSec);
   osc.connect(gain);
   gain.connect(ctx.destination);
-  osc.start(time);
-  osc.stop(time + 0.3);
+  osc.start(t);
+  osc.stop(t + durationSec + 0.02);
 }
 
-// 一次心跳 = 两连跳（咚-咚）
-function playHeartbeat() {
-  const ctx = getAudioContext();
-  const t = ctx.currentTime;
-  playThump(ctx, t);
-  playThump(ctx, t + 0.28);
-}
-
-function startAmbientSound() {
-  if (CONFIG.AUDIO.SRC) {
-    // 外部音频文件模式（预留接口：把 mp3 路径填入 CONFIG.AUDIO.SRC 即可）
-    if (!audioEl) {
-      audioEl = new Audio(CONFIG.AUDIO.SRC);
-      audioEl.loop = true;
+function playClickSound() {
+  if (!soundOn) return;
+  try {
+    if (CONFIG.AUDIO.SRC) {
+      if (!audioEl) audioEl = new Audio(CONFIG.AUDIO.SRC);
+      audioEl.volume = CONFIG.AUDIO.VOLUME;
+      audioEl.currentTime = 0;
+      audioEl.play();
+      return;
     }
-    audioEl.volume = CONFIG.AUDIO.VOLUME;
-    audioEl.play();
-  } else {
-    playHeartbeat();
-    heartbeatTimer = setInterval(playHeartbeat, CONFIG.AUDIO.HEARTBEAT_INTERVAL_MS);
-  }
-  soundOn = true;
-  soundBtnEl.textContent = '音效：开';
-  soundBtnEl.classList.add('active');
-}
-
-function stopAmbientSound() {
-  if (audioEl) {
-    audioEl.pause();
-  }
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }
-  soundOn = false;
-  soundBtnEl.textContent = '音效：关';
-  soundBtnEl.classList.remove('active');
+    if (clickAudioEl && clickAudioEl.src) { // index.html 预留的音效文件接口
+      clickAudioEl.volume = CONFIG.AUDIO.VOLUME;
+      clickAudioEl.currentTime = 0;
+      clickAudioEl.play();
+      return;
+    }
+    playSynthClick();
+  } catch (e) { /* 音效播放失败不影响游戏进行 */ }
 }
 
 soundBtnEl.addEventListener('click', function () {
-  if (soundOn) {
-    stopAmbientSound();
-  } else {
-    startAmbientSound();
-  }
+  soundOn = !soundOn;
+  syncSoundBtn();
+});
+syncSoundBtn();
+
+// ============ 启动流程 ============
+
+function startGame() {
+  gameState.stage = 'story';
+  gameState.semester = CONFIG.SEMESTER_INITIAL;
+  gameState.actionPoints = CONFIG.ACTION_POINTS_PER_SEMESTER;
+  gameState.currentEventText = null;
+  gameState.lastResultText = null;
+  gameState.pendingRandom = null;
+  gameState.endingId = null;
+  gameState.startup = CONFIG.STARTUP_INITIAL;
+  gameState.dating = false;
+  gameState.loveTarget = null;
+  gameState.gender = null; // 视角性别由序章选择决定
+  gameState.tags = [];
+  gameState.flags = [];
+  CONFIG.ATTRS.forEach(function (attr) {
+    gameState[attr.key] = attr.initial;
+  });
+  Object.keys(NPCS).forEach(function (key) {
+    gameState.npc[key] = NPCS[key].initial;
+  });
+  // 序章（出身 → 专业）→ 第一学期主事件
+  gameState.storyQueue = STORY_EVENTS.prologue.map(function (e) { return e.id; })
+    .concat(getSemesterStoryIds(CONFIG.SEMESTER_INITIAL));
+  showStoryEvent();
+}
+
+const startBtnEl = document.getElementById('start-btn');
+startBtnEl.addEventListener('click', function () {
+  startScreenEl.classList.add('hidden');
+  startGame();
 });
 
-// ============ 状态机推进 ============
-
-function handleChoice(choice) {
-  // 解谜选项：不直接跳转，弹出输入框谜题
-  if (choice.puzzle) {
-    openPuzzleModal();
-    return;
-  }
-
-  // 1. 理智变化（钳制在 0 - 100）
-  gameState.sanity = clampSanity(gameState.sanity + choice.sanityDelta);
-
-  // 2. 线索收集（去重）
-  if (choice.clue && gameState.clues.indexOf(choice.clue) === -1) {
-    gameState.clues.push(choice.clue);
-  }
-
-  // 3. 计算目标节点
-  let next = choice.next;
-  const endingNode = storyData[next];
-  if (gameState.sanity < CONFIG.ENDING_THRESHOLD_BAD) {
-    // 理智过低：无论去往何处，直接坠入坏结局
-    next = 'ENDING_C';
-  } else if (endingNode && endingNode.isEnding) {
-    // 按 spec.md 第 4 节判定：达成 ENDING_A 条件的，从兜底结局升格为真结局
-    if (next === 'ENDING_B' &&
-        gameState.sanity >= CONFIG.ENDING_THRESHOLD_GOOD &&
-        gameState.clues.length >= CONFIG.ENDING_MIN_CLUES) {
-      next = 'ENDING_A';
-    }
-  }
-
-  // 4. 更新节点并持久化
-  gameState.currentNode = next;
-  saveState();
-
-  renderNode(next);
-}
-
-// ============ 渲染 ============
-
-const textAreaEl = document.getElementById('text-area');
-const choicesAreaEl = document.getElementById('choices-area');
-const sanityFillEl = document.getElementById('sanity-fill');
-const clueListEl = document.getElementById('clue-list');
-
-let typingTimer = null;
-let typingText = '';
-let typingIndex = 0;
-let typingDoneCb = null;
-
-function typeText(text, onDone) {
-  clearInterval(typingTimer);
-  typingTimer = null;
-  typingText = text;
-  typingIndex = 0;
-  typingDoneCb = onDone || null;
-  textAreaEl.textContent = '';
-  textAreaEl.classList.remove('done');
-  textAreaEl.classList.add('typewriter');
-
-  typingTimer = setInterval(function () {
-    typingIndex++;
-    textAreaEl.textContent = typingText.slice(0, typingIndex);
-    if (typingIndex >= typingText.length) {
-      finishTyping();
-    }
-  }, CONFIG.TYPE_SPEED_MS);
-}
-
-function finishTyping() {
-  clearInterval(typingTimer);
-  typingTimer = null;
-  textAreaEl.textContent = typingText;
-  textAreaEl.classList.add('done');
-  const cb = typingDoneCb;
-  typingDoneCb = null;
-  if (cb) cb();
-}
-
-// 打字机跳过：播放中点击文本区瞬间显示全部文字；已播完则无反应
-function skipTyping() {
-  if (!typingTimer) return;
-  finishTyping();
-}
-
-textAreaEl.addEventListener('click', skipTyping);
-
-function renderSidebar() {
-  // 理智条：宽度按百分比，颜色分三档（阈值复用 config.js 的结局阈值常量）
-  const pct = (gameState.sanity / CONFIG.MAX_SANITY) * 100;
-  sanityFillEl.style.width = pct + '%';
-  sanityFillEl.classList.remove('sanity-safe', 'sanity-danger');
-  if (pct >= CONFIG.ENDING_THRESHOLD_GOOD) {
-    sanityFillEl.classList.add('sanity-safe');
-  } else if (pct < CONFIG.ENDING_THRESHOLD_BAD) {
-    sanityFillEl.classList.add('sanity-danger');
-  }
-
-  // 线索面板
-  clueListEl.textContent = '';
-  if (gameState.clues.length === 0) {
-    const empty = document.createElement('li');
-    empty.textContent = '（暂无线索）';
-    clueListEl.appendChild(empty);
-  } else {
-    gameState.clues.forEach(function (clue) {
-      const li = document.createElement('li');
-      li.textContent = clue;
-      clueListEl.appendChild(li);
-    });
-  }
-}
-
-function hasTrueEndingUnlocked() {
-  return readUnlockedEndings().indexOf(CONFIG.TRUE_ENDING_NODE) !== -1;
-}
-
-function renderChoices(node) {
-  choicesAreaEl.textContent = '';
-  const trueEndingUnlocked = hasTrueEndingUnlocked();
-  node.choices.forEach(function (choice) {
-    // 二周目专属选项：仅解锁真结局后可见
-    if (choice.requiresTrueEnding && !trueEndingUnlocked) return;
-    const btn = document.createElement('button');
-    btn.textContent = choice.label;
-    btn.addEventListener('click', function () { handleChoice(choice); });
-    choicesAreaEl.appendChild(btn);
-  });
-}
-
-function renderEnding(node, nodeId) {
-  recordUnlockedEnding(nodeId);
-
-  // 结局名称横幅
-  const banner = document.createElement('div');
-  banner.className = 'ending-banner ending-' + node.endingType;
-  banner.textContent = '【' + node.endingName + '】';
-  choicesAreaEl.textContent = '';
-  choicesAreaEl.appendChild(banner);
-
-  // 重新开始
-  const restartBtn = document.createElement('button');
-  restartBtn.textContent = '重新开始';
-  restartBtn.addEventListener('click', restartGame);
-  choicesAreaEl.appendChild(restartBtn);
-}
-
-function restartGame() {
-  gameState.currentNode = 'START';
-  gameState.sanity = CONFIG.INITIAL_SANITY;
-  gameState.clues = [];
-  saveState();
-  renderNode('START');
-}
-
-function renderNode(nodeId) {
-  const node = storyData[nodeId] || storyData.START;
-  gameState.currentNode = storyData[nodeId] ? nodeId : 'START';
-  saveState();
-  renderSidebar();
-
-  const isEnding = !!node.isEnding;
-  typeText(node.text, function () {
-    // 二周目隐藏线索：解锁真结局后，在 START 节点文本下方额外显示
-    if (node.hiddenClue && hasTrueEndingUnlocked()) {
-      const clueEl = document.createElement('div');
-      clueEl.className = 'hidden-clue';
-      clueEl.textContent = '【隐藏线索】' + node.hiddenClue;
-      textAreaEl.appendChild(clueEl);
-    }
-    if (isEnding) {
-      renderEnding(node, gameState.currentNode);
-    } else {
-      renderChoices(node);
-    }
-  });
-}
-
-// ============ 启动：读取存档并渲染（无存档时 currentNode 即 START） ============
-
 loadState();
-renderNode(gameState.currentNode);
+if (gameState.stage === 'story' && findStoryEvent(gameState.storyQueue[0])) {
+  // 续玩：恢复到中断的剧情事件
+  startScreenEl.classList.add('hidden');
+  showStoryEvent();
+} else if (gameState.stage === 'playing') {
+  // 续玩：行动点分配阶段（含挂起的随机事件）；行动点耗尽则回到结算弹窗
+  startScreenEl.classList.add('hidden');
+  renderState();
+  if (gameState.actionPoints <= 0) {
+    openSettleModal();
+  } else {
+    renderChoices();
+  }
+} else if (gameState.stage === 'ended' && findEnding(gameState.endingId)) {
+  // 续玩：恢复结局画面
+  startScreenEl.classList.add('hidden');
+  showEnding(gameState.endingId);
+} else {
+  gameState.stage = 'start';
+  renderState();
+}
