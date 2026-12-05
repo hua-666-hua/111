@@ -32,6 +32,14 @@ const CONFIG = {
   STARTUP_INITIAL: 0,  // 创业值初始
   STARTUP_MAX: 100,    // 创业值上限
 
+  // 隐藏属性展示（大二下迷雾弹窗 / 大四结局面板）：未揭开时以问号条目显示达成状态，
+  // 达成隐藏结局【校园传说】后才亮出"创业"真身与具体数值
+  HIDDEN_ATTR: {
+    NAME: '隐藏属性',
+    ICON_SECRET: '❓',   // 未揭晓图标
+    ICON_STARTUP: '🚀'   // 创业真身图标
+  },
+
   // 警告阈值（行动阶段文字区提示）
   HEALTH_WARN_BELOW: 20, // 健康 < 20 触发警告
   MOOD_WARN_BELOW: 30,   // 心情 < 30 触发负面提示

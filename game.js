@@ -306,6 +306,25 @@ function syncSemesterBadge() {
   }
 }
 
+// 隐藏属性（创业值）展示条目：
+//   未达成隐藏结局【校园传说】→ "❓ 隐藏属性：未达成/已达成"（是否已有创业积累，不泄露数值）
+//   达成后 → "🚀 隐藏属性（创业）：具体数值"
+function isLegendReached() {
+  for (let i = 0; i < ENDINGS.length; i++) {
+    if (ENDINGS[i].id === 'END_LEGEND') return checkCond(ENDINGS[i].cond).ok;
+  }
+  return false;
+}
+
+function buildHiddenAttrLine(reveal) {
+  if (reveal) {
+    return CONFIG.HIDDEN_ATTR.ICON_STARTUP + ' ' + CONFIG.HIDDEN_ATTR.NAME +
+      '（创业）：' + gameState.startup;
+  }
+  const started = gameState.startup > 0 ? '已达成' : '未达成';
+  return CONFIG.HIDDEN_ATTR.ICON_SECRET + ' ' + CONFIG.HIDDEN_ATTR.NAME + '：' + started;
+}
+
 // 属性迷雾：游戏全程隐藏属性面板，仅大四结局结算时公布最终属性
 function syncStatsPanel() {
   if (!attrPanelEl) return;
@@ -733,7 +752,7 @@ fogShowEl.addEventListener('click', function () {
     const detail = attr.display === 'chip' ? '' : '（进度 ' +
       Math.round(((value - attr.min) / (attr.max - attr.min)) * 100) + '%）';
     return attr.icon + ' ' + attr.label + '：' + value + detail;
-  }).join('\n');
+  }).join('\n') + '\n' + buildHiddenAttrLine(false); // 迷雾阶段：隐藏属性只显示达成状态
   fogDetailEl.classList.remove('is-hidden');
   fogActionsEl.classList.add('is-hidden');
   fogAfterEl.classList.remove('is-hidden');
@@ -869,10 +888,10 @@ function showEnding(endingId) {
   const ending = findEnding(endingId);
   const endingText = (gameState.gender === 'female' && ending.textFemale) ? ending.textFemale : ending.text;
   const recap = buildRecap();
-  // 最终属性公布（迷雾散去）
+  // 最终属性公布（迷雾散去）；隐藏属性仅在该局达成【校园传说】时亮出创业真身与数值
   const finalAttrs = CONFIG.ATTRS.map(function (attr) {
     return attr.icon + ' ' + attr.label + '：' + gameState[attr.key];
-  }).join('\n');
+  }).join('\n') + '\n' + buildHiddenAttrLine(isLegendReached());
   // 同时达成的结局成就：遍历结局库收集所有满足条件的结局（视角性别适配）
   const achieved = [];
   ENDINGS.forEach(function (e) {

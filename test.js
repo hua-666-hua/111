@@ -917,6 +917,7 @@ test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；弹窗内�
   const detail = elementCache['fog-detail'].textContent;
   assert.ok(detail.indexOf('学业') >= 0 && detail.indexOf(String(gameState.study)) >= 0,
     '查看属性应展示六维明细');
+  assert.ok(detail.indexOf('隐藏属性：未达成') >= 0, '无创业积累时隐藏属性应显示未达成');
   assert.strictEqual(gameState.semester, 4, '查看属性期间学期不应推进');
   const fogContinue = elementCache['fog-continue'];
   assert.ok(fogContinue._listeners.click && fogContinue._listeners.click.length > 0, 'fog-continue 缺少监听器');
@@ -1137,7 +1138,7 @@ test('结算弹窗迷雾：全程只给定性描述不泄露具体数值', funct
   assert.strictEqual(vagueText.indexOf('学业 ' + gameState.study), -1, '迷雾期不应泄露学业数值');
 });
 
-test('结局公布最终属性：面板解锁显示 + 结局文案含属性明细', function () {
+test('结局公布最终属性：面板解锁显示 + 结局文案含属性明细 + 隐藏属性按达成状态展示', function () {
   startGame();
   gameState.semester = CONFIG.SEMESTER_MAX;
   gameState.actionPoints = 0;
@@ -1147,6 +1148,19 @@ test('结局公布最终属性：面板解锁显示 + 结局文案含属性明�
   assert.ok(endingText.indexOf('———— 最终属性 ————') >= 0, '结局文案应公布最终属性');
   assert.ok(endingText.indexOf('学业：' + gameState.study) >= 0 || endingText.indexOf('学业 ' + gameState.study) >= 0,
     '结局应显示具体学业数值');
+  assert.ok(endingText.indexOf('隐藏属性：未达成') >= 0, '未达成校园传说时隐藏属性应保持神秘');
+
+  // 达成【校园传说】：隐藏属性亮出创业真身与数值
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.startup = 60;
+  gameState.npc.chen = 70;
+  startNextSemester();
+  const legendText = elementCache['text-area'].textContent;
+  assert.ok(legendText.indexOf('隐藏属性（创业）：60') >= 0, '达成校园传说应显示创业数值');
+  assert.ok(legendText.indexOf('🚀') >= 0, '创业真身应使用专属图标');
+  assert.strictEqual(gameState.endingId, 'END_LEGEND');
 });
 
 test('学业好不触发挂科预警，健康好不触发突然生病', function () {
