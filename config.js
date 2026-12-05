@@ -2,9 +2,13 @@
 // 遵循 .trae/rules/project_rules.md：所有常量集中定义于此，禁止在逻辑代码中硬编码
 
 const CONFIG = {
-  // 学期
+  // 学期（semester 1~8 汉化名称，索引 = semester - 1）
+  SEMESTER_NAMES: [
+    '大一上', '大一下', '大二上', '大二下',
+    '大三上', '大三下', '大四上', '大四下'
+  ],
   SEMESTER_INITIAL: 1, // 当前学期（semester）
-  SEMESTER_MAX: 8,     // 共 8 个学期；第 8 学期结算后触发结局判定
+  SEMESTER_MAX: 8,     // 共 8 个学期；大四下结算后触发结局判定
   ACTION_POINTS_PER_SEMESTER: 3, // 每学期可用的行动点数量
   RANDOM_EVENT_CHANCE: 0.3,      // 每学期行动阶段开始触发"突发事件"（自动结算）的概率
   RANDOM_STORY_CHANCE: 0.35,     // 每学期行动阶段开始触发"随机事件"（带选项）的概率
@@ -36,14 +40,15 @@ const CONFIG = {
   // 开局目标与属性迷雾
   SEMESTER_FOG_SEMESTER: 4, // 第 4 学期结束（进入第 5 学期前）触发"属性迷雾"抉择
 
-  // MBTI 人格维度：隐藏分系统（每对维度取高分字母，平票取前者）
-  MBTI_STEP: 2, // 每个选项标注的维度单次加分
-  MBTI_DIMS: [ // 维度对顺序即类型字母顺序
-    ['E', 'I'], // 外向 / 内向
-    ['S', 'N'], // 实感 / 直觉
-    ['T', 'F'], // 思考 / 情感
-    ['J', 'P']  // 判断 / 感知
+  // 性格特质四对隐藏维度（毕业人格画像）：每对取高分为玩家主导特质，平票取前者
+  TRAIT_STEP: 2, // 每个选项标注的特质单次加分
+  TRAIT_DIMS: [ // 维度对顺序即画像组合顺序（key 为状态属性名，label 为展示名）
+    { first: { key: 'waiXiang', label: '外向度' }, second: { key: 'neiXiang', label: '内向度' } },
+    { first: { key: 'liXiang',  label: '理想度' }, second: { key: 'xianShi',  label: '现实度' } },
+    { first: { key: 'liZhi',    label: '理智度' }, second: { key: 'qingGan',  label: '情感度' } },
+    { first: { key: 'guiHua',   label: '规划度' }, second: { key: 'suiXing',  label: '随性度' } }
   ],
+  SOUL_SEARCH_SEMESTER: 5, // 大三上：触发"灵魂拷问 / 目标重审"事件的学期
 
   // 表现层
   TYPE_SPEED_MS: 30, // 打字机效果每个字的间隔毫秒数（事件系统接入后使用）

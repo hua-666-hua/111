@@ -24,11 +24,11 @@ const gameState = {
   showStats: false              // 属性迷雾：false 时隐藏属性面板；"查看当前属性"后永久为 true
 };
 
-// MBTI 八维隐藏分（E/I/S/N/T/F/J/P），初始 0；维度对与步长取自 CONFIG
-CONFIG.MBTI_DIMS.forEach(function (pair) {
-  pair.forEach(function (dim) {
-    gameState['mbti_' + dim] = 0;
-  });
+// 性格特质隐藏分（外向/内向、理想/现实、理智/情感、规划/随性），初始 0；维度对与步长取自 CONFIG
+gameState.traits = {};
+CONFIG.TRAIT_DIMS.forEach(function (pair) {
+  gameState.traits[pair.first.key] = 0;
+  gameState.traits[pair.second.key] = 0;
 });
 
 // 六维属性初始值全部来自 CONFIG.ATTRS
@@ -84,6 +84,11 @@ function findRandomEvent(id) {
     if (RANDOM_EVENTS[i].id === id) return RANDOM_EVENTS[i];
   }
   return null;
+}
+
+// 学期汉化名称：semester 1~8 → 大一上 ~ 大四下
+function getSemesterName(semester) {
+  return CONFIG.SEMESTER_NAMES[semester - 1] || ('第 ' + semester + ' 学期');
 }
 
 // 某学期开场的剧情队列：寒暑假事件（第 2 学期起，池内按出现序号轮换） + 该学期主事件
@@ -176,6 +181,10 @@ function checkCond(cond) {
     ok = false;
     hints.push('创业值 ≥ ' + cond.startup);
   }
+  if (cond.goalNot && gameState.goal === cond.goalNot) {
+    ok = false;
+    hints.push('目标已为该方向');
+  }
   if (cond.gender && gameState.gender !== cond.gender) {
     ok = false;
     hints.push(cond.gender === 'female' ? '需女生视角' : '需男生视角');
@@ -259,9 +268,10 @@ function loadState() {
     gameState.gender = (parsed.gender === 'male' || parsed.gender === 'female') ? parsed.gender : null;
     gameState.goal = (parsed.goal && GOALS[parsed.goal]) ? parsed.goal : null;
     gameState.showStats = parsed.showStats === true;
-    CONFIG.MBTI_DIMS.forEach(function (pair) {
-      pair.forEach(function (dim) {
-        gameState['mbti_' + dim] = typeof parsed['mbti_' + dim] === 'number' ? parsed['mbti_' + dim] : 0;
+    CONFIG.TRAIT_DIMS.forEach(function (pair) {
+      [pair.first.key, pair.second.key].forEach(function (key) {
+        gameState.traits[key] = (parsed.traits && typeof parsed.traits[key] === 'number')
+          ? parsed.traits[key] : 0;
       });
     });
     CONFIG.ATTRS.forEach(function (attr) {
@@ -278,6 +288,18 @@ const textAreaEl = document.getElementById('text-area');
 const choicesAreaEl = document.getElementById('choices-area');
 const startScreenEl = document.getElementById('start-screen');
 const attrPanelEl = document.getElementById('attr-panel');
+const semesterBadgeEl = document.getElementById('semester-badge');
+
+// 文字展示区上方的醒目学期标签：【大一上】~【大四下】
+function syncSemesterBadge() {
+  if (!semesterBadgeEl) return;
+  if (gameState.stage === 'start') {
+    semesterBadgeEl.classList.add('hidden');
+  } else {
+    semesterBadgeEl.classList.remove('hidden');
+    semesterBadgeEl.textContent = '【' + getSemesterName(gameState.semester) + '】';
+  }
+}
 
 // 属性迷雾：showStats 为 false 时面板保持 CSS 隐藏，查看属性后永久显示
 function syncStatsPanel() {
@@ -301,7 +323,7 @@ CONFIG.ATTRS.forEach(function (attr) {
 
 // 行动阶段文字区：学期/行动点 + 突发事件 + 低健康/低心情警告
 function buildPlayingText() {
-  let header = '第 ' + gameState.semester + ' 学期 · 剩余行动点 ' +
+  let header = '【' + getSemesterName(gameState.semester) + '】 · 剩余行动点 ' +
     gameState.actionPoints + ' / ' + CONFIG.ACTION_POINTS_PER_SEMESTER;
   if (gameState.currentEventText) {
     header += '\n\n【突发事件】' + gameState.currentEventText;
@@ -320,6 +342,7 @@ function buildPlayingText() {
 
 function renderState() {
   syncStatsPanel();
+  syncSemesterBadge();
   if (gameState.stage === 'ended') {
     // 结局阶段：文字区保持结局文案，仅刷新属性面板
   } else if (gameState.stage === 'story') {
@@ -416,13 +439,11 @@ function applyFlags(flag) {
   });
 }
 
-// MBTI 隐藏分累加：choice.mbti 为维度字母串（如 'EJ'），每个字母 +CONFIG.MBTI_STEP
-function applyMbtiGain(mbtiStr) {
-  if (typeof mbtiStr !== 'string') return;
-  for (let i = 0; i < mbtiStr.length; i++) {
-    const key = 'mbti_' + mbtiStr[i];
-    if (typeof gameState[key] === 'number') gameState[key] += CONFIG.MBTI_STEP;
-  }
+// 性格特质加分：choice.traits 为 { 特质key: 增量 }，累进 gameState.traits
+function applyTraitsGain(traitsGain) {
+  Object.keys(traitsGain || {}).forEach(function (key) {
+    if (typeof gameState.traits[key] === 'number') gameState.traits[key] += traitsGain[key];
+  });
 }
 
 // 应用一次选项 / 变体的完整效果，返回结果文本（可能来自概率分组）
@@ -430,9 +451,10 @@ function applyChoiceEffects(choice) {
   applyEffects(choice.effects);
   applyNpcEffects(choice.npc);
   applyFlags(choice.flag);
-  applyMbtiGain(choice.mbti);
+  applyTraitsGain(choice.traits);
   if (choice.tag) gameState.tags.push(choice.tag);
   if (choice.setGender) gameState.gender = choice.setGender; // 视角性别（序章选择）
+  if (choice.setGoal && GOALS[choice.setGoal]) gameState.goal = choice.setGoal; // 大三目标重审
   if (choice.setDating) {
     gameState.dating = true;
     gameState.loveTarget = choice.setDating;
@@ -698,7 +720,7 @@ function openSettleModal() {
   if (gameState.study > CONFIG.TITLE_STUDY_ABOVE) titles.push('【学霸】');
   if (gameState.social > CONFIG.TITLE_SOCIAL_ABOVE) titles.push('【社交达人】');
   const titleText = titles.length > 0 ? '\n本学期获得称号：' + titles.join('、') : '';
-  settleTextEl.textContent = '第 ' + gameState.semester + ' 学期结束。\n' +
+  settleTextEl.textContent = '【' + getSemesterName(gameState.semester) + '】结束。\n' +
     '半年时光一晃而过，你的属性是：\n' + summary + titleText;
   settleModalEl.classList.remove('hidden');
 }
@@ -768,15 +790,15 @@ function buildRecap() {
   return lines.length > 0 ? lines.join('\n') : '';
 }
 
-// MBTI 类型计算：每对维度取高分的字母，平票取前者（E/S/T/J）
-function computeMbtiType() {
-  let type = '';
-  CONFIG.MBTI_DIMS.forEach(function (pair) {
-    const first = gameState['mbti_' + pair[0]] || 0;
-    const second = gameState['mbti_' + pair[1]] || 0;
-    type += first >= second ? pair[0] : pair[1];
+// 毕业人格画像组合键：每对特质取高分 key，平票取前者，按对序以 '-' 连接
+function computeProfile() {
+  const keys = [];
+  CONFIG.TRAIT_DIMS.forEach(function (pair) {
+    const a = gameState.traits[pair.first.key] || 0;
+    const b = gameState.traits[pair.second.key] || 0;
+    keys.push(a >= b ? pair.first.key : pair.second.key);
   });
-  return type;
+  return keys.join('-');
 }
 
 // 开局目标达成检验：目标存在且条件满足 → true
@@ -814,7 +836,7 @@ function showEnding(endingId) {
   choicesAreaEl.appendChild(banner);
   const profileBtn = document.createElement('button');
   profileBtn.textContent = '查看你的大学人格画像';
-  profileBtn.addEventListener('click', showMbtiProfile);
+  profileBtn.addEventListener('click', showProfile);
   choicesAreaEl.appendChild(profileBtn);
   const restartBtn = document.createElement('button');
   restartBtn.textContent = '重新开始人生';
@@ -822,14 +844,15 @@ function showEnding(endingId) {
   choicesAreaEl.appendChild(restartBtn);
 }
 
-// 人格画像：按隐藏分算出 MBTI 类型并展示个性化点评，随后可重新开始
-function showMbtiProfile() {
-  const type = computeMbtiType();
-  const profile = MBTI_PROFILES[type] || '你的人格画像超越了 16 型的边界——独一无二，无需定义。';
+// 毕业人格画像：按四对特质高分组合生成专属标签与人格总结，随后可重新开始
+function showProfile() {
+  const combo = computeProfile();
+  const label = PROFILE_LABELS[combo] || '无法被定义的人';
+  const text = PROFILE_TEXTS[combo] || '你的人格画像超越了 16 种组合的边界——独一无二，无需定义。';
   choicesAreaEl.textContent = '';
   const box = document.createElement('div');
   box.className = 'profile-box';
-  box.textContent = '你的大学人格类型：' + type + '\n\n' + profile;
+  box.textContent = '毕业人格标签：【' + label + '】\n\n———— 大学四年人格总结 ————\n' + text;
   choicesAreaEl.appendChild(box);
   const restartBtn = document.createElement('button');
   restartBtn.textContent = '重新开始人生';
@@ -864,10 +887,9 @@ function restartGame() {
   Object.keys(NPCS).forEach(function (key) {
     gameState.npc[key] = NPCS[key].initial;
   });
-  CONFIG.MBTI_DIMS.forEach(function (pair) {
-    pair.forEach(function (dim) {
-      gameState['mbti_' + dim] = 0;
-    });
+  CONFIG.TRAIT_DIMS.forEach(function (pair) {
+    gameState.traits[pair.first.key] = 0;
+    gameState.traits[pair.second.key] = 0;
   });
   choicesAreaEl.textContent = '';
   renderState();
@@ -977,10 +999,9 @@ function startGame(goal) {
   Object.keys(NPCS).forEach(function (key) {
     gameState.npc[key] = NPCS[key].initial;
   });
-  CONFIG.MBTI_DIMS.forEach(function (pair) {
-    pair.forEach(function (dim) {
-      gameState['mbti_' + dim] = 0;
-    });
+  CONFIG.TRAIT_DIMS.forEach(function (pair) {
+    gameState.traits[pair.first.key] = 0;
+    gameState.traits[pair.second.key] = 0;
   });
   // 序章（出身 → 专业）→ 第一学期主事件
   gameState.storyQueue = STORY_EVENTS.prologue.map(function (e) { return e.id; })

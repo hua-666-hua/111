@@ -86,15 +86,16 @@ const ctx = vm.createContext(sandbox);
 const game = vm.runInContext(
   '({ CONFIG: CONFIG, NPCS: NPCS, ACTIONS: ACTIONS, STORY_EVENTS: STORY_EVENTS, VACATIONS: VACATIONS, ' +
   'RANDOM_EVENTS: RANDOM_EVENTS, SUDDEN_EVENTS: SUDDEN_EVENTS, ENDINGS: ENDINGS, FLAG_LABELS: FLAG_LABELS, ' +
-  'GOALS: GOALS, MBTI_PROFILES: MBTI_PROFILES, ' +
+  'GOALS: GOALS, PROFILE_LABELS: PROFILE_LABELS, PROFILE_TEXTS: PROFILE_TEXTS, ' +
   'gameState: gameState, checkCond: checkCond, clampAttr: clampAttr, findAttrMeta: findAttrMeta, ' +
   'findNpc: findNpc, findEnding: findEnding, findStoryEvent: findStoryEvent, findRandomEvent: findRandomEvent, ' +
-  'resolveEvent: resolveEvent, getSemesterStoryIds: getSemesterStoryIds, ' +
+  'resolveEvent: resolveEvent, getSemesterStoryIds: getSemesterStoryIds, getSemesterName: getSemesterName, ' +
   'handleAction: handleAction, handleStoryChoice: handleStoryChoice, handleRandomChoice: handleRandomChoice, ' +
   'startNextSemester: startNextSemester, beginActionPhase: beginActionPhase, showStoryEvent: showStoryEvent, ' +
   'advanceAfterStory: advanceAfterStory, judgeEnding: judgeEnding, getRoommates: getRoommates, loadState: loadState, startGame: startGame, ' +
-  'saveState: saveState, applyChoiceEffects: applyChoiceEffects, computeMbtiType: computeMbtiType, ' +
-  'isGoalReached: isGoalReached, showEnding: showEnding, showMbtiProfile: showMbtiProfile, restartGame: restartGame })',
+  'saveState: saveState, applyChoiceEffects: applyChoiceEffects, computeProfile: computeProfile, ' +
+  'isGoalReached: isGoalReached, showEnding: showEnding, showProfile: showProfile, restartGame: restartGame, ' +
+  'renderState: renderState })',
   ctx
 );
 
@@ -130,13 +131,16 @@ const loadState = game.loadState;
 const startGame = game.startGame;
 const saveState = game.saveState;
 const GOALS = game.GOALS;
-const MBTI_PROFILES = game.MBTI_PROFILES;
+const PROFILE_LABELS = game.PROFILE_LABELS;
+const PROFILE_TEXTS = game.PROFILE_TEXTS;
 const applyChoiceEffects = game.applyChoiceEffects;
-const computeMbtiType = game.computeMbtiType;
+const computeProfile = game.computeProfile;
 const isGoalReached = game.isGoalReached;
 const showEnding = game.showEnding;
-const showMbtiProfile = game.showMbtiProfile;
+const showProfile = game.showProfile;
 const restartGame = game.restartGame;
+const getSemesterName = game.getSemesterName;
+const renderState = game.renderState;
 
 // 当前事件的首个"可选"选项（条件满足、非隐藏排除）
 function firstAvailableChoice(eventOrResolved) {
@@ -221,8 +225,8 @@ test('剧情库完整性：序章3事件；1~8学期事件齐全；支线相遇�
       });
     });
   }
-  // 支线相遇池：E2_LOVE 的三个 goto 目标均可被索引
-  assert.ok(Array.isArray(STORY_EVENTS.side) && STORY_EVENTS.side.length === 3);
+  // 支线相遇池：E2_LOVE 的三个 goto 目标 + 大三目标重审 E5_GOAL_CHANGE，均可被索引
+  assert.ok(Array.isArray(STORY_EVENTS.side) && STORY_EVENTS.side.length === 4);
   STORY_EVENTS.side.forEach(function (event) {
     assert.ok(findStoryEvent(event.id), event.id + ' 支线可被索引');
   });
@@ -717,14 +721,15 @@ test('开局目标：startGame 写入 goal，非法 goal 被拒；存档读写�
   // 存档恢复
   storageData[CONFIG.STORAGE_KEY] = JSON.stringify({
     stage: 'playing', semester: 5, goal: 'social', showStats: true,
-    mbti_E: 4, mbti_T: 6, mbti_fake: 9
+    traits: { waiXiang: 4, liZhi: 6, fake: 9 }
   });
   loadState();
   assert.strictEqual(gameState.goal, 'social');
   assert.strictEqual(gameState.showStats, true);
-  assert.strictEqual(gameState.mbti_E, 4);
-  assert.strictEqual(gameState.mbti_T, 6);
-  assert.strictEqual(gameState.mbti_I, 0, '未存档的维度回退 0');
+  assert.strictEqual(gameState.traits.waiXiang, 4);
+  assert.strictEqual(gameState.traits.liZhi, 6);
+  assert.strictEqual(gameState.traits.neiXiang, 0, '未存档的特质回退 0');
+  assert.strictEqual(gameState.traits.suiXing, 0, '未存档的特质回退 0');
 });
 
 test('第8学期结算 → 触发结局判定，不再进入第9学期', function () {
@@ -843,9 +848,9 @@ test('越界存档钳制（study 150→100，好感 999→100，创业值 -5→0
   assert.strictEqual(gameState.storyQueue.join(','), 'VAC_WINTER');
 });
 
-// ============ 十、属性迷雾与 MBTI ============
+// ============ 十、属性迷雾、性格特质与毕业人格画像 ============
 
-console.log('\n[属性迷雾与 MBTI]：');
+console.log('\n[属性迷雾、性格特质与毕业人格画像]：');
 
 test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；查看属性 → showStats 永久为 true', function () {
   fastForwardToActions();
@@ -875,42 +880,121 @@ test('属性迷雾：选择"继续迷茫"不看属性直接进入第5学期', fu
   assert.strictEqual(gameState.semester, 5);
 });
 
-test('MBTI 累加：选项 mbti 字段按 CONFIG.MBTI_STEP 计入隐藏分', function () {
+test('特质累加：选项 traits 字段按标注增量计入 gameState.traits', function () {
   startGame();
   const gender = findStoryEvent('PROLOGUE_GENDER');
-  handleStoryChoice(gender.choices[0]); // 男生视角 mbti 'S'
-  assert.strictEqual(gameState.mbti_S, CONFIG.MBTI_STEP);
-  // 直接结算一个复合维度选项 'EJ'
-  applyChoiceEffects({ label: '测试', mbti: 'EJ' });
-  assert.strictEqual(gameState.mbti_E, CONFIG.MBTI_STEP);
-  assert.strictEqual(gameState.mbti_J, CONFIG.MBTI_STEP);
-  assert.strictEqual(gameState.mbti_I, 0);
+  handleStoryChoice(gender.choices[0]); // 男生视角 traits { xianShi: 2 }
+  assert.strictEqual(gameState.traits.xianShi, 2);
+  // 直接结算一个复合特质选项
+  applyChoiceEffects({ label: '测试', traits: { waiXiang: 2, guiHua: 2 } });
+  assert.strictEqual(gameState.traits.waiXiang, 2);
+  assert.strictEqual(gameState.traits.guiHua, 2);
+  assert.strictEqual(gameState.traits.neiXiang, 0);
 });
 
-test('computeMbtiType：每对维度取高分，平票取前者；MBTI_PROFILES 覆盖 16 型', function () {
-  const allTypes = ['ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
-    'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ'];
-  allTypes.forEach(function (type) {
-    assert.ok(MBTI_PROFILES[type] && MBTI_PROFILES[type].length > 40, type + ' 缺少人格点评');
+test('checkCond：goalNot 条件按当前目标判定', function () {
+  startGame('academic');
+  assert.strictEqual(checkCond({ goalNot: 'academic' }).ok, false);
+  assert.strictEqual(checkCond({ goalNot: 'money' }).ok, true);
+});
+
+test('学期汉化：semester 1~8 映射为大一路上~大四下', function () {
+  const expect = ['大一上', '大一下', '大二上', '大二下', '大三上', '大三下', '大四上', '大四下'];
+  for (let s = 1; s <= 8; s++) {
+    assert.strictEqual(getSemesterName(s), expect[s - 1]);
+  }
+  assert.strictEqual(getSemesterName(0), '第 0 学期', '越界回退');
+  // 行动阶段文字区头部带学期名
+  fastForwardToActions();
+  gameState.stage = 'playing';
+  gameState.pendingRandom = null;
+  renderState();
+  assert.ok(elementCache['text-area'].textContent.indexOf('大一上') >= 0, '文字区应含学期名');
+  // 醒目学期标签元素已同步
+  const badge = elementCache['semester-badge'];
+  assert.strictEqual(badge.textContent, '【大一上】');
+});
+
+test('大三目标重审：semester 5 灵魂拷问先于本学期正常事件；坚持初心 → 心情+5 且目标不变', function () {
+  fastForwardToActions();
+  gameState.semester = 4;
+  gameState.actionPoints = 0;
+  startNextSemester(); // 迷雾弹窗
+  elementCache['fog-skip'].click('click'); // 继续迷茫 → 进入第 5 学期
+  assert.strictEqual(gameState.semester, 5);
+  assert.strictEqual(gameState.storyQueue[0], 'VAC_SUMMER_DRIVE', '暑假事件照常先行');
+  assert.strictEqual(gameState.storyQueue[1], 'E5_SOUL', '灵魂拷问应先于本学期正常事件');
+  gameState.storyQueue = ['E5_SOUL'];
+  const soul = findStoryEvent('E5_SOUL');
+  assert.ok(soul.text.indexOf('最初的梦想还在吗') >= 0);
+  gameState.goal = 'academic';
+  gameState.mood = 60;
+  handleStoryChoice(soul.choices[0]); // 坚持初心
+  assert.strictEqual(gameState.mood, 65);
+  assert.strictEqual(gameState.goal, 'academic', '目标应保留');
+  assert.strictEqual(gameState.traits.liXiang, 2);
+  assert.strictEqual(gameState.stage, 'playing', '队列选完后进入行动阶段');
+});
+
+test('大三目标重审：更改目标 → 心情-5 健康+5，重选界面隐藏当前目标并更新 goal', function () {
+  fastForwardToActions();
+  gameState.goal = 'social';
+  gameState.storyQueue = ['E5_SOUL'];
+  gameState.stage = 'story';
+  gameState.mood = 60;
+  gameState.health = 80;
+  const soul = findStoryEvent('E5_SOUL');
+  handleStoryChoice(soul.choices[1]); // 认清现实，更改目标
+  assert.strictEqual(gameState.mood, 55);
+  assert.strictEqual(gameState.health, 85);
+  assert.strictEqual(gameState.storyQueue[0], 'E5_GOAL_CHANGE');
+  // 只显示另外两个目标（当前 social 被隐藏）
+  const change = findStoryEvent('E5_GOAL_CHANGE');
+  const visible = change.choices.filter(function (c) {
+    return !(c.hidden && !checkCond(c.requires).ok);
   });
-  assert.strictEqual(Object.keys(MBTI_PROFILES).length, 16);
-
-  startGame();
-  gameState.mbti_E = 6; gameState.mbti_I = 2;
-  gameState.mbti_S = 1; gameState.mbti_N = 5;
-  gameState.mbti_T = 3; gameState.mbti_F = 3; // 平票 → 取前者 T
-  gameState.mbti_J = 0; gameState.mbti_P = 7;
-  assert.strictEqual(computeMbtiType(), 'ENTP');
+  assert.strictEqual(visible.length, 2, '应只显示两个候选目标');
+  assert.ok(change.choices[1].hidden && !checkCond(change.choices[1].requires).ok,
+    '当前目标 social 应被隐藏');
+  const liZhiBefore = gameState.traits.liZhi;
+  handleStoryChoice(change.choices[0]); // 新目标：学术大佬
+  assert.strictEqual(gameState.goal, 'academic', 'goal 应被 setGoal 更新');
+  assert.strictEqual(gameState.traits.liZhi, liZhiBefore + 2);
 });
 
-test('全量校验：剧情/支线/假期/随机事件的所有选项都带合法 mbti 字段', function () {
-  const VALID = /^[EISNTFJP]{1,2}$/;
+test('computeProfile：每对特质取高分，平票取前者；画像标签覆盖 16 组合', function () {
+  const combos = Object.keys(PROFILE_LABELS);
+  assert.strictEqual(combos.length, 16);
+  combos.forEach(function (combo) {
+    assert.ok(PROFILE_TEXTS[combo] && PROFILE_TEXTS[combo].length > 40, combo + ' 缺少人格总结');
+  });
+  // 内向+理想+情感+随性 → 深夜emo哲学家
+  startGame();
+  gameState.traits.neiXiang = 6; gameState.traits.waiXiang = 2;
+  gameState.traits.liXiang = 5; gameState.traits.xianShi = 1;
+  gameState.traits.qingGan = 3; gameState.traits.liZhi = 2; // qingGan 高
+  gameState.traits.suiXing = 7; gameState.traits.guiHua = 0;
+  assert.strictEqual(computeProfile(), 'neiXiang-liXiang-qingGan-suiXing');
+  assert.strictEqual(PROFILE_LABELS[computeProfile()], '深夜emo哲学家');
+  assert.ok(PROFILE_TEXTS[computeProfile()].indexOf('emo') >= 0);
+  // 平票 → 取前者（理智度 liZhi）
+  gameState.traits.liZhi = 3;
+  assert.strictEqual(computeProfile(), 'neiXiang-liXiang-liZhi-suiXing');
+  assert.strictEqual(PROFILE_LABELS[computeProfile()], '人形百科全书');
+});
+
+test('全量校验：剧情/支线/假期/随机事件的所有选项都带合法 traits 字段', function () {
+  const VALID_KEYS = ['waiXiang', 'neiXiang', 'liXiang', 'xianShi', 'liZhi', 'qingGan', 'guiHua', 'suiXing'];
   let count = 0;
   function checkChoices(choices, where) {
     (choices || []).forEach(function (choice) {
       count++;
-      assert.ok(typeof choice.mbti === 'string' && VALID.test(choice.mbti),
-        where + ' 选项【' + choice.label + '】mbti 非法: ' + choice.mbti);
+      assert.ok(choice.traits && typeof choice.traits === 'object',
+        where + ' 选项【' + choice.label + '】缺少 traits');
+      Object.keys(choice.traits).forEach(function (key) {
+        assert.ok(VALID_KEYS.indexOf(key) >= 0,
+          where + ' 选项【' + choice.label + '】traits 维度非法: ' + key);
+      });
     });
   }
   function checkEvent(event, where) {
@@ -950,26 +1034,27 @@ test('结局目标检验：达成显示"目标达成！"，未达成显示提示
   assert.ok(elementCache['text-area'].textContent.indexOf('金钱 ≥ 10000') >= 0);
 });
 
-test('人格画像与重开：showMbtiProfile 计算类型；restartGame 清档回到开始界面', function () {
+test('人格画像与重开：showProfile 按组合生成标签；restartGame 清档回到开始界面', function () {
   startGame('social');
-  gameState.mbti_E = 10; gameState.mbti_N = 4; gameState.mbti_F = 8; gameState.mbti_P = 6; // → ENFP
-  showMbtiProfile();
-  // profile-box 为动态子元素，桩上验证类型计算与文案数据即可
-  assert.strictEqual(computeMbtiType(), 'ENFP');
-  assert.ok(MBTI_PROFILES.ENFP.indexOf('社交悍匪') >= 0);
+  gameState.traits.waiXiang = 10; gameState.traits.liXiang = 4;
+  gameState.traits.qingGan = 8; gameState.traits.suiXing = 6; // → 校园社交悍匪
+  showProfile();
+  assert.strictEqual(computeProfile(), 'waiXiang-liXiang-qingGan-suiXing');
+  assert.strictEqual(PROFILE_LABELS[computeProfile()], '校园社交悍匪');
+  assert.ok(PROFILE_TEXTS[computeProfile()].indexOf('社交悍匪') >= 0);
 
   // 制造一些状态与存档，restartGame 后应全部重置
   gameState.semester = 6;
   gameState.showStats = true;
   gameState.goal = 'social';
-  gameState.mbti_E = 10;
+  gameState.traits.waiXiang = 10;
   saveState();
   restartGame();
   assert.strictEqual(gameState.stage, 'start');
   assert.strictEqual(gameState.semester, CONFIG.SEMESTER_INITIAL);
   assert.strictEqual(gameState.goal, null);
   assert.strictEqual(gameState.showStats, false);
-  assert.strictEqual(gameState.mbti_E, 0);
+  assert.strictEqual(gameState.traits.waiXiang, 0);
   assert.strictEqual(gameState.study, 50);
   assert.strictEqual(localStorageStub.getItem(CONFIG.STORAGE_KEY), null, '重开应清空存档');
 });

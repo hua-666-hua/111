@@ -191,6 +191,29 @@ body {
   display: grid;
 }
 
+/* ============ 当前学期醒目标签 ============ */
+
+.semester-badge {
+  align-self: flex-start;
+  padding: 6px 18px;
+  font-size: 0.95rem;
+  letter-spacing: 0.2em;
+  color: #fff;
+  background: var(--accent-color);
+  border-radius: 999px;
+  box-shadow: var(--shadow-soft);
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.semester-badge.hidden {
+  opacity: 0;
+  visibility: hidden;
+  height: 0;
+  padding: 0 18px;
+  margin: 0;
+  pointer-events: none;
+}
+
 /* ============ 文字展示区 ============ */
 
 .text-area {
