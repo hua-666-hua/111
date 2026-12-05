@@ -181,7 +181,27 @@ body {
   }
 }
 
-/* ============ 属性迷雾：默认隐藏属性面板，"查看当前属性"后永久显示 ============ */
+/* ============ 属性迷雾：默认隐藏属性面板，解锁查看资格后由玩家手动开关 ============ */
+
+.attr-toggle {
+  align-self: flex-start;
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  color: var(--primary);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.attr-toggle:hover {
+  background: var(--hover-bg, #e8f1fa);
+}
+
+.attr-toggle.hidden {
+  display: none;
+}
 
 .attr-panel {
   display: none;
@@ -223,6 +243,8 @@ body {
   padding: 24px;
   min-height: 160px;
   box-shadow: var(--shadow-soft);
+  white-space: pre-wrap; /* 保留文本中的 \n\n 分段：结果文本与剧情文本分开成段 */
+  line-height: 1.9;
 }
 
 /* 打字机效果：仅保留柔和光标 */

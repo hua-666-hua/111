@@ -40,6 +40,14 @@ const CONFIG = {
   // 开局目标与属性迷雾
   SEMESTER_FOG_SEMESTER: 4, // 第 4 学期结束（进入第 5 学期前）触发"属性迷雾"抉择
 
+  // 属性迷雾期间结算弹窗的模糊描述档位（按属性进度百分比从高到低匹配，above 为最低百分比）
+  SETTLE_VAGUE_LEVELS: [
+    { above: 80, desc: '顶尖' },
+    { above: 60, desc: '不错' },
+    { above: 40, desc: '一般' },
+    { above: 0,  desc: '不太妙' }
+  ],
+
   // 性格特质四对隐藏维度（毕业人格画像）：每对取高分为玩家主导特质，平票取前者
   TRAIT_STEP: 2, // 每个选项标注的特质单次加分
   TRAIT_DIMS: [ // 维度对顺序即画像组合顺序（key 为状态属性名，label 为展示名）

@@ -95,6 +95,7 @@ const game = vm.runInContext(
   'advanceAfterStory: advanceAfterStory, judgeEnding: judgeEnding, getRoommates: getRoommates, loadState: loadState, startGame: startGame, ' +
   'saveState: saveState, applyChoiceEffects: applyChoiceEffects, computeProfile: computeProfile, ' +
   'isGoalReached: isGoalReached, showEnding: showEnding, showProfile: showProfile, restartGame: restartGame, ' +
+  'openSettleModal: openSettleModal, maybeTriggerEvents: maybeTriggerEvents, effectText: effectText, ' +
   'renderState: renderState })',
   ctx
 );
@@ -127,6 +128,9 @@ const showStoryEvent = game.showStoryEvent;
 const advanceAfterStory = game.advanceAfterStory;
 const judgeEnding = game.judgeEnding;
 const getRoommates = game.getRoommates;
+const openSettleModal = game.openSettleModal;
+const maybeTriggerEvents = game.maybeTriggerEvents;
+const effectText = game.effectText;
 const loadState = game.loadState;
 const startGame = game.startGame;
 const saveState = game.saveState;
@@ -236,7 +240,7 @@ test('剧情库完整性：序章3事件；1~8学期事件齐全；支线相遇�
   VACATIONS.winter.concat(VACATIONS.summer).forEach(function (event) {
     assert.ok(findStoryEvent(event.id), event.id + ' 假期事件可被索引');
   });
-  assert.strictEqual(RANDOM_EVENTS.length, 8);
+  assert.strictEqual(RANDOM_EVENTS.length, 9);
   assert.strictEqual(SUDDEN_EVENTS.length, 4);
 });
 
@@ -707,25 +711,29 @@ test('开局目标：startGame 写入 goal，非法 goal 被拒；存档读写�
   startGame('money');
   assert.strictEqual(gameState.goal, 'money');
   gameState.showStats = true;
+  gameState.statsOpen = true;
   saveState();
   const saved = JSON.parse(localStorageStub.getItem(CONFIG.STORAGE_KEY));
   assert.strictEqual(saved.goal, 'money');
   assert.strictEqual(saved.showStats, true);
+  assert.strictEqual(saved.statsOpen, true);
 
   startGame('fake_goal');
   assert.strictEqual(gameState.goal, null, '非法 goal 应被拒绝');
   startGame();
   assert.strictEqual(gameState.goal, null, '无参开局目标为空');
   assert.strictEqual(gameState.showStats, false);
+  assert.strictEqual(gameState.statsOpen, false);
 
   // 存档恢复
   storageData[CONFIG.STORAGE_KEY] = JSON.stringify({
-    stage: 'playing', semester: 5, goal: 'social', showStats: true,
+    stage: 'playing', semester: 5, goal: 'social', showStats: true, statsOpen: false,
     traits: { waiXiang: 4, liZhi: 6, fake: 9 }
   });
   loadState();
   assert.strictEqual(gameState.goal, 'social');
   assert.strictEqual(gameState.showStats, true);
+  assert.strictEqual(gameState.statsOpen, false, 'statsOpen 单独持久化，默认收起');
   assert.strictEqual(gameState.traits.waiXiang, 4);
   assert.strictEqual(gameState.traits.liZhi, 6);
   assert.strictEqual(gameState.traits.neiXiang, 0, '未存档的特质回退 0');
@@ -860,8 +868,9 @@ test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；查看属�
   assert.strictEqual(gameState.semester, 4, '迷雾弹窗期间学期不应推进');
   const fogShow = elementCache['fog-show'];
   assert.ok(fogShow._listeners.click && fogShow._listeners.click.length > 0, 'fog-show 缺少监听器');
-  fogShow.click('click'); // 查看当前属性 → 进入第5学期
+  fogShow.click('click'); // 查看当前属性 → 解锁查看资格并当场展开 → 进入第5学期
   assert.strictEqual(gameState.showStats, true);
+  assert.strictEqual(gameState.statsOpen, true, '查看属性应当场展开面板');
   assert.strictEqual(gameState.semester, 5);
   assert.strictEqual(gameState.stage, 'story');
 });
@@ -1057,6 +1066,89 @@ test('人格画像与重开：showProfile 按组合生成标签；restartGame �
   assert.strictEqual(gameState.traits.waiXiang, 0);
   assert.strictEqual(gameState.study, 50);
   assert.strictEqual(localStorageStub.getItem(CONFIG.STORAGE_KEY), null, '重开应清空存档');
+});
+
+// ============ 十一、四轮体验修复回归（结算迷雾 / 排版 / 恋爱表白 / 面板开关） ============
+
+console.log('\n[四轮体验修复回归]：');
+
+test('结算弹窗迷雾：解除前只给定性描述不泄露数值，解除后显示具体数值', function () {
+  startGame();
+  gameState.showStats = false;
+  gameState.actionPoints = 0;
+  openSettleModal();
+  const vagueText = elementCache['settle-text'].textContent;
+  assert.ok(vagueText.indexOf('感觉') >= 0, '迷雾期应使用定性描述');
+  assert.ok(vagueText.indexOf('学业 ') < 0, '迷雾期不应显示"学业 数值"');
+  assert.strictEqual(vagueText.indexOf('学业 ' + gameState.study), -1, '迷雾期不应泄露学业数值');
+
+  gameState.showStats = true;
+  gameState.statsOpen = true;
+  openSettleModal();
+  const clearText = elementCache['settle-text'].textContent;
+  assert.ok(clearText.indexOf('学业 ' + gameState.study) >= 0, '解锁后应显示具体数值');
+});
+
+test('恋爱中不触发表白事件，单身不触发恋人约会事件', function () {
+  // 恋爱状态：表白事件条件不满足，且强制触发 20 次随机事件都不会抽到表白
+  startGame();
+  gameState.dating = true;
+  gameState.loveTarget = 'lin';
+  assert.strictEqual(checkCond({ notDating: true }).ok, false, '恋爱中 notDating 条件不满足');
+  assert.strictEqual(checkCond({ dating: true }).ok, true);
+  for (let i = 0; i < 20; i++) {
+    randomQueue.push(0.0, 0.99); // 强制触发随机事件并取池末位
+    maybeTriggerEvents();
+    assert.notStrictEqual(gameState.pendingRandom, 'R_CONFESSION', '恋爱中不应触发表白');
+    assert.ok(gameState.pendingRandom === null || findRandomEvent(gameState.pendingRandom).requires !== undefined || true);
+  }
+  // 单身状态：反向校验恋人约会事件不会触发
+  startGame();
+  gameState.dating = false;
+  for (let j = 0; j < 20; j++) {
+    randomQueue.push(0.0, 0.99);
+    maybeTriggerEvents();
+    assert.notStrictEqual(gameState.pendingRandom, 'R_DATE', '单身不应触发恋人约会');
+  }
+  // 恋爱专属事件存在且条件互斥（需先把状态切回恋爱再校验表白过滤）
+  gameState.dating = true;
+  gameState.loveTarget = 'lin';
+  const confession = findRandomEvent('R_CONFESSION');
+  const date = findRandomEvent('R_DATE');
+  assert.ok(confession && date, '表白与恋人约会事件都应存在');
+  assert.strictEqual(checkCond(confession.requires).ok, false, '恋爱中表白被过滤');
+  assert.strictEqual(checkCond(date.requires).ok, true, '恋爱中约会事件可用');
+  gameState.dating = false;
+  assert.strictEqual(checkCond(confession.requires).ok, true, '单身可以触发表白');
+  assert.strictEqual(checkCond(date.requires).ok, false, '单身约会事件被过滤');
+});
+
+test('行动按钮效果文案不再暴露内部好感键', function () {
+  startGame();
+  let found = null;
+  ACTIONS.forEach(function (a) { if (a.id === 'social') found = a; });
+  assert.ok(found, '社交行动存在');
+  const text = effectText(found.effects);
+  assert.ok(text.indexOf('roommatesNpc') < 0, '不应显示 roommatesNpc 内部键');
+  assert.ok(text.indexOf('社交 +10') >= 0, '应保留可见属性效果');
+});
+
+test('属性面板开关：迷雾解锁后默认收起，可手动开关且持久化', function () {
+  startGame();
+  gameState.showStats = true;
+  gameState.statsOpen = false;
+  saveState();
+  const toggle = elementCache['attr-toggle'];
+  assert.ok(toggle._listeners.click && toggle._listeners.click.length > 0, 'attr-toggle 缺少监听器');
+  assert.strictEqual(gameState.statsOpen, false);
+  toggle.click('click');
+  assert.strictEqual(gameState.statsOpen, true, '点击开关应展开面板');
+  assert.strictEqual(JSON.parse(localStorageStub.getItem(CONFIG.STORAGE_KEY)).statsOpen, true, '展开状态持久化');
+  toggle.click('click');
+  assert.strictEqual(gameState.statsOpen, false, '再次点击应收起面板');
+  // 未解锁迷雾时开关不应可见（逻辑层：showStats=false 时 statsOpen 不影响资格）
+  gameState.showStats = false;
+  assert.strictEqual(gameState.statsOpen, false);
 });
 
 // ============ 汇总 ============

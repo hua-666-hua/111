@@ -675,9 +675,20 @@ const RANDOM_EVENTS = [
   },
   { id: 'R_CONFESSION', name: '被表白',
     text: '一个你只说过三句话的同学，在宿舍楼下拦住了你："我喜欢你很久了。"',
+    requires: { notDating: true }, // 已恋爱时不再触发表白事件（由 R_DATE 恋人剧情顶替）
     choices: [
       { label: '接受', traits: { qingGan: 2 }, effects: { love: 30, mood: 10 } },
-      { label: '婉拒', traits: { liZhi: 2 }, effects: { mood: 5 } }
+      { label: '婉拒', traits: { liZhi: 2 }, effects: { mood: 5, social: 5 } }
+    ]
+  },
+  { id: 'R_DATE', name: '恋人约会',
+    text: '最近课业压得人喘不过气，你和TA约好周末出去透透气。你来安排——',
+    requires: { dating: true }, // 恋爱中专属随机事件
+    choices: [
+      { label: '精心策划一场约会', traits: { qingGan: 2 }, effects: { money: -200, love: 15, mood: 10 },
+        resultText: 'TA笑得很开心，你觉得这钱花得值。' },
+      { label: '一起去图书馆自习', traits: { guiHua: 2 }, effects: { study: 10, love: 5 },
+        resultText: '安静的下午，两个人各刷各的题，也很踏实。' }
     ]
   },
   { id: 'R_BLACKOUT', name: '宿舍停电',

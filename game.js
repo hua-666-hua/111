@@ -21,7 +21,8 @@ const gameState = {
   gender: null,                 // 视角性别（'male'/'female'），由序章选择；决定室友与恋爱线阵容
   tags: [],                     // 开局关键选择（出身、专业等，用于结局回顾）
   goal: null,                   // 开局目标（'academic'/'social'/'money'），开局弹窗选择
-  showStats: false              // 属性迷雾：false 时隐藏属性面板；"查看当前属性"后永久为 true
+  showStats: false,             // 属性迷雾：false 时无权查看属性；大二下结束后解锁查看资格
+  statsOpen: false              // 属性面板是否展开（迷雾解锁后由玩家手动开关，默认收起）
 };
 
 // 性格特质隐藏分（外向/内向、理想/现实、理智/情感、规划/随性），初始 0；维度对与步长取自 CONFIG
@@ -177,6 +178,10 @@ function checkCond(cond) {
     ok = false;
     hints.push('已开启恋爱线');
   }
+  if (cond.notDating && gameState.dating) {
+    ok = false;
+    hints.push('单身状态');
+  }
   if (typeof cond.startup === 'number' && gameState.startup < cond.startup) {
     ok = false;
     hints.push('创业值 ≥ ' + cond.startup);
@@ -268,6 +273,7 @@ function loadState() {
     gameState.gender = (parsed.gender === 'male' || parsed.gender === 'female') ? parsed.gender : null;
     gameState.goal = (parsed.goal && GOALS[parsed.goal]) ? parsed.goal : null;
     gameState.showStats = parsed.showStats === true;
+    gameState.statsOpen = parsed.statsOpen === true;
     CONFIG.TRAIT_DIMS.forEach(function (pair) {
       [pair.first.key, pair.second.key].forEach(function (key) {
         gameState.traits[key] = (parsed.traits && typeof parsed.traits[key] === 'number')
@@ -301,10 +307,20 @@ function syncSemesterBadge() {
   }
 }
 
-// 属性迷雾：showStats 为 false 时面板保持 CSS 隐藏，查看属性后永久显示
+// 属性迷雾：showStats=false 时面板与开关都隐藏；解锁后面板默认收起，由玩家通过开关按钮控制
 function syncStatsPanel() {
   if (!attrPanelEl) return;
-  if (gameState.showStats) {
+  const toggleBtn = document.getElementById('attr-toggle');
+  if (!gameState.showStats) {
+    attrPanelEl.classList.remove('stats-visible');
+    if (toggleBtn) toggleBtn.classList.add('hidden');
+    return;
+  }
+  if (toggleBtn) {
+    toggleBtn.classList.remove('hidden');
+    toggleBtn.textContent = gameState.statsOpen ? '隐藏属性' : '显示属性';
+  }
+  if (gameState.statsOpen) {
     attrPanelEl.classList.add('stats-visible');
   } else {
     attrPanelEl.classList.remove('stats-visible');
@@ -387,6 +403,8 @@ function buildStoryText() {
 function effectText(effects) {
   const parts = [];
   Object.keys(effects).forEach(function (key) {
+    // 动态聚合好感键（加给恋人/全体室友）不对外展示，属于隐藏数值
+    if (key === 'loveNpc' || key === 'roommatesNpc') return;
     const attr = findAttrMeta(key);
     const label = attr ? attr.label : (key === 'startup' ? '创业值' : key);
     const v = effects[key];
@@ -647,9 +665,15 @@ function beginActionPhase() {
 
 function maybeTriggerEvents() {
   gameState.pendingRandom = null;
-  // 1) 带选项的随机事件：挂起，由玩家在行动阶段先作选择
+  // 1) 带选项的随机事件：挂起，由玩家在行动阶段先作选择；事件自身 requires 不满足的（如恋爱中不触发表白）不入池
   if (RANDOM_EVENTS.length > 0 && Math.random() < CONFIG.RANDOM_STORY_CHANCE) {
-    gameState.pendingRandom = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)].id;
+    const pool = [];
+    for (let i = 0; i < RANDOM_EVENTS.length; i++) {
+      if (checkCond(RANDOM_EVENTS[i].requires).ok) pool.push(RANDOM_EVENTS[i]);
+    }
+    if (pool.length > 0) {
+      gameState.pendingRandom = pool[Math.floor(Math.random() * pool.length)].id;
+    }
   }
   // 2) 突发事件：自动结算，文案显示在文字区
   gameState.currentEventText = null;
@@ -695,14 +719,26 @@ function showFogModal() {
   fogModalEl.classList.remove('hidden');
 }
 
-// "查看当前属性"：迷雾散去，属性面板此后永久显示，再进入下一学期
+// "查看当前属性"：解锁查看资格并当场展开面板（此后由玩家手动开关），再进入下一学期
 fogShowEl.addEventListener('click', function () {
   gameState.showStats = true;
+  gameState.statsOpen = true;
   fogHandled = true;
   fogModalEl.classList.add('hidden');
   saveState();
   startNextSemester();
 });
+
+// 属性面板开关（迷雾解锁后出现）：玩家手动显示/收起面板
+const attrToggleBtn = document.getElementById('attr-toggle');
+if (attrToggleBtn) {
+  attrToggleBtn.addEventListener('click', function () {
+    playClickSound();
+    gameState.statsOpen = !gameState.statsOpen;
+    saveState();
+    renderState();
+  });
+}
 
 // "继续迷茫"：不看属性，直接进入下一学期（面板保持隐藏）
 fogSkipEl.addEventListener('click', function () {
@@ -713,15 +749,30 @@ fogSkipEl.addEventListener('click', function () {
 
 function openSettleModal() {
   choicesAreaEl.textContent = '';
-  const summary = CONFIG.ATTRS.map(function (attr) {
-    return attr.label + ' ' + gameState[attr.key];
-  }).join('　');
+  // 属性迷雾：解除前（showStats=false）只给定性描述不报数值；解除后显示具体数值
+  let summary;
+  if (gameState.showStats) {
+    summary = CONFIG.ATTRS.map(function (attr) {
+      return attr.label + ' ' + gameState[attr.key];
+    }).join('　');
+    summary = '半年时光一晃而过，你的属性是：\n' + summary;
+  } else {
+    summary = CONFIG.ATTRS.map(function (attr) {
+      const p = Math.round(((gameState[attr.key] - attr.min) / (attr.max - attr.min)) * 100);
+      let desc = CONFIG.SETTLE_VAGUE_LEVELS[CONFIG.SETTLE_VAGUE_LEVELS.length - 1].desc;
+      for (let i = 0; i < CONFIG.SETTLE_VAGUE_LEVELS.length; i++) {
+        if (p >= CONFIG.SETTLE_VAGUE_LEVELS[i].above) { desc = CONFIG.SETTLE_VAGUE_LEVELS[i].desc; break; }
+      }
+      return attr.label + '：感觉' + desc;
+    }).join('　');
+    summary = '半年时光一晃而过。雾还没散，你只能凭感觉掂量自己的状态：\n' + summary;
+  }
   const titles = [];
   if (gameState.study > CONFIG.TITLE_STUDY_ABOVE) titles.push('【学霸】');
   if (gameState.social > CONFIG.TITLE_SOCIAL_ABOVE) titles.push('【社交达人】');
   const titleText = titles.length > 0 ? '\n本学期获得称号：' + titles.join('、') : '';
   settleTextEl.textContent = '【' + getSemesterName(gameState.semester) + '】结束。\n' +
-    '半年时光一晃而过，你的属性是：\n' + summary + titleText;
+    summary + titleText;
   settleModalEl.classList.remove('hidden');
 }
 
@@ -881,6 +932,7 @@ function restartGame() {
   gameState.flags = [];
   gameState.goal = null;
   gameState.showStats = false;
+  gameState.statsOpen = false;
   CONFIG.ATTRS.forEach(function (attr) {
     gameState[attr.key] = attr.initial;
   });
@@ -992,6 +1044,7 @@ function startGame(goal) {
   gameState.flags = [];
   gameState.goal = (goal && GOALS[goal]) ? goal : null; // 开局目标由弹窗选择
   gameState.showStats = false; // 属性迷雾重新生效
+  gameState.statsOpen = false; // 面板重新收起
   fogHandled = false;
   CONFIG.ATTRS.forEach(function (attr) {
     gameState[attr.key] = attr.initial;
