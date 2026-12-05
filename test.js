@@ -20,9 +20,16 @@ function makeElement() {
     disabled: false,
     _listeners: {},
     classList: {
-      add: function () {},
-      remove: function () {},
-      toggle: function () {}
+      _ops: [],
+      add: function (c) { this._ops.push(['add', c]); },
+      remove: function (c) { this._ops.push(['remove', c]); },
+      toggle: function (c) { this._ops.push(['toggle', c]); },
+      lastOp: function (c) {
+        for (let i = this._ops.length - 1; i >= 0; i--) {
+          if (this._ops[i][1] === c) return this._ops[i][0];
+        }
+        return null;
+      }
     },
     appendChild: function () {},
     addEventListener: function (type, fn) {
@@ -629,10 +636,11 @@ test('突发事件自动结算（生病）：触发、池内抽取、效果立�
   startGame();
   gameState.semester = 3;
   gameState.storyQueue = [];
+  gameState.health = 50; // 低于阈值，生病事件才在可触发池内
   // 3 次掷骰：随机事件不触发(0.9) → 突发事件触发(0.1) → 池内抽中第0个生病(0.0)
   randomQueue.push(0.9, 0.1, 0.0);
   beginActionPhase();
-  assert.strictEqual(gameState.health, 80 - 15);
+  assert.strictEqual(gameState.health, 50 - 15);
   assert.strictEqual(gameState.money, 2000 - 300);
   assert.ok(gameState.currentEventText.indexOf('感冒') >= 0);
 });
@@ -707,37 +715,34 @@ test('初始界面：点击开始弹出目标选择；选定目标后进入序�
   });
 });
 
-test('开局目标：startGame 写入 goal，非法 goal 被拒；存档读写保留 goal/showStats', function () {
+test('开局目标与名字：startGame 写入 goal，非法 goal 被拒；存档读写保留 goal/name', function () {
   startGame('money');
   assert.strictEqual(gameState.goal, 'money');
-  gameState.showStats = true;
-  gameState.statsOpen = true;
+  gameState.name = '测试者';
   saveState();
   const saved = JSON.parse(localStorageStub.getItem(CONFIG.STORAGE_KEY));
   assert.strictEqual(saved.goal, 'money');
-  assert.strictEqual(saved.showStats, true);
-  assert.strictEqual(saved.statsOpen, true);
+  assert.strictEqual(saved.name, '测试者');
 
   startGame('fake_goal');
   assert.strictEqual(gameState.goal, null, '非法 goal 应被拒绝');
   startGame();
   assert.strictEqual(gameState.goal, null, '无参开局目标为空');
-  assert.strictEqual(gameState.showStats, false);
-  assert.strictEqual(gameState.statsOpen, false);
+  assert.strictEqual(gameState.name, '测试者', 'startGame 不重置已起的名字');
 
   // 存档恢复
   storageData[CONFIG.STORAGE_KEY] = JSON.stringify({
-    stage: 'playing', semester: 5, goal: 'social', showStats: true, statsOpen: false,
+    stage: 'playing', semester: 5, goal: 'social', name: '存档名',
     traits: { waiXiang: 4, liZhi: 6, fake: 9 }
   });
   loadState();
   assert.strictEqual(gameState.goal, 'social');
-  assert.strictEqual(gameState.showStats, true);
-  assert.strictEqual(gameState.statsOpen, false, 'statsOpen 单独持久化，默认收起');
-  assert.strictEqual(gameState.traits.waiXiang, 4);
-  assert.strictEqual(gameState.traits.liZhi, 6);
-  assert.strictEqual(gameState.traits.neiXiang, 0, '未存档的特质回退 0');
-  assert.strictEqual(gameState.traits.suiXing, 0, '未存档的特质回退 0');
+  assert.strictEqual(gameState.name, '存档名', 'name 从存档恢复');
+  // 损坏名字回退默认；此存档无 traits 字段，特质回退 0
+  storageData[CONFIG.STORAGE_KEY] = JSON.stringify({ stage: 'playing', semester: 5, name: '   ' });
+  loadState();
+  assert.strictEqual(gameState.name, CONFIG.DEFAULT_PLAYER_NAME, '空名字回退默认');
+  assert.strictEqual(gameState.traits.waiXiang, 0, '无 traits 存档时特质回退 0');
 });
 
 test('第8学期结算 → 触发结局判定，不再进入第9学期', function () {
@@ -860,7 +865,7 @@ test('越界存档钳制（study 150→100，好感 999→100，创业值 -5→0
 
 console.log('\n[属性迷雾、性格特质与毕业人格画像]：');
 
-test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；查看属性 → showStats 永久为 true', function () {
+test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；弹窗内查看属性后收起继续', function () {
   fastForwardToActions();
   gameState.semester = 4;
   gameState.actionPoints = 0;
@@ -868,16 +873,20 @@ test('属性迷雾：第4学期结算后暂停流程弹抉择弹窗；查看属�
   assert.strictEqual(gameState.semester, 4, '迷雾弹窗期间学期不应推进');
   const fogShow = elementCache['fog-show'];
   assert.ok(fogShow._listeners.click && fogShow._listeners.click.length > 0, 'fog-show 缺少监听器');
-  fogShow.click('click'); // 查看当前属性 → 解锁查看资格并当场展开 → 进入第5学期
-  assert.strictEqual(gameState.showStats, true);
-  assert.strictEqual(gameState.statsOpen, true, '查看属性应当场展开面板');
+  fogShow.click('click'); // 弹窗内展示属性明细，不推进学期
+  const detail = elementCache['fog-detail'].textContent;
+  assert.ok(detail.indexOf('学业') >= 0 && detail.indexOf(String(gameState.study)) >= 0,
+    '查看属性应展示六维明细');
+  assert.strictEqual(gameState.semester, 4, '查看属性期间学期不应推进');
+  const fogContinue = elementCache['fog-continue'];
+  assert.ok(fogContinue._listeners.click && fogContinue._listeners.click.length > 0, 'fog-continue 缺少监听器');
+  fogContinue.click('click'); // 看完收起 → 进入第5学期
   assert.strictEqual(gameState.semester, 5);
   assert.strictEqual(gameState.stage, 'story');
 });
 
 test('属性迷雾：选择"继续迷茫"不看属性直接进入第5学期', function () {
   fastForwardToActions(); // startGame 重置迷雾状态
-  assert.strictEqual(gameState.showStats, false);
   gameState.semester = 4;
   gameState.actionPoints = 0;
   startNextSemester();
@@ -885,7 +894,6 @@ test('属性迷雾：选择"继续迷茫"不看属性直接进入第5学期', fu
   const fogSkip = elementCache['fog-skip'];
   assert.ok(fogSkip._listeners.click && fogSkip._listeners.click.length > 0, 'fog-skip 缺少监听器');
   fogSkip.click('click');
-  assert.strictEqual(gameState.showStats, false, '继续迷茫不应显示属性');
   assert.strictEqual(gameState.semester, 5);
 });
 
@@ -1054,7 +1062,7 @@ test('人格画像与重开：showProfile 按组合生成标签；restartGame �
 
   // 制造一些状态与存档，restartGame 后应全部重置
   gameState.semester = 6;
-  gameState.showStats = true;
+  gameState.name = '重开前';
   gameState.goal = 'social';
   gameState.traits.waiXiang = 10;
   saveState();
@@ -1062,31 +1070,87 @@ test('人格画像与重开：showProfile 按组合生成标签；restartGame �
   assert.strictEqual(gameState.stage, 'start');
   assert.strictEqual(gameState.semester, CONFIG.SEMESTER_INITIAL);
   assert.strictEqual(gameState.goal, null);
-  assert.strictEqual(gameState.showStats, false);
+  assert.strictEqual(gameState.name, CONFIG.DEFAULT_PLAYER_NAME, '重开应重置名字');
   assert.strictEqual(gameState.traits.waiXiang, 0);
   assert.strictEqual(gameState.study, 50);
   assert.strictEqual(localStorageStub.getItem(CONFIG.STORAGE_KEY), null, '重开应清空存档');
 });
 
-// ============ 十一、四轮体验修复回归（结算迷雾 / 排版 / 恋爱表白 / 面板开关） ============
+// ============ 十一、体验修复回归（结算迷雾 / 排版 / 恋爱表白 / 剧情合理性 / 起名） ============
 
-console.log('\n[四轮体验修复回归]：');
+console.log('\n[体验修复回归]：');
 
-test('结算弹窗迷雾：解除前只给定性描述不泄露数值，解除后显示具体数值', function () {
+// 突发事件按 id 查找（测试局部辅助）
+function findSuddenEvent(id) {
+  let result = null;
+  SUDDEN_EVENTS.forEach(function (e) { if (e.id === id) result = e; });
+  return result;
+}
+
+test('结算弹窗迷雾：全程只给定性描述不泄露具体数值', function () {
   startGame();
-  gameState.showStats = false;
   gameState.actionPoints = 0;
   openSettleModal();
   const vagueText = elementCache['settle-text'].textContent;
   assert.ok(vagueText.indexOf('感觉') >= 0, '迷雾期应使用定性描述');
   assert.ok(vagueText.indexOf('学业 ') < 0, '迷雾期不应显示"学业 数值"');
   assert.strictEqual(vagueText.indexOf('学业 ' + gameState.study), -1, '迷雾期不应泄露学业数值');
+});
 
-  gameState.showStats = true;
-  gameState.statsOpen = true;
-  openSettleModal();
-  const clearText = elementCache['settle-text'].textContent;
-  assert.ok(clearText.indexOf('学业 ' + gameState.study) >= 0, '解锁后应显示具体数值');
+test('结局公布最终属性：面板解锁显示 + 结局文案含属性明细', function () {
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  startNextSemester(); // → judgeEnding → ended
+  assert.strictEqual(gameState.stage, 'ended');
+  const endingText = elementCache['text-area'].textContent;
+  assert.ok(endingText.indexOf('———— 最终属性 ————') >= 0, '结局文案应公布最终属性');
+  assert.ok(endingText.indexOf('学业：' + gameState.study) >= 0 || endingText.indexOf('学业 ' + gameState.study) >= 0,
+    '结局应显示具体学业数值');
+});
+
+test('学业好不触发挂科预警，健康好不触发突然生病', function () {
+  startGame();
+  gameState.study = 90;
+  gameState.health = 85;
+  assert.strictEqual(checkCond(findSuddenEvent('S_FAIL_WARN').requires).ok, false, '学业 90 不应触发挂科预警');
+  assert.strictEqual(checkCond(findSuddenEvent('S_SICK').requires).ok, false, '健康 85 不应触发生病');
+  // 强制触发 30 次突发事件，均不应抽到挂科/生病
+  for (let i = 0; i < 30; i++) {
+    randomQueue.push(0.9, 0.0, (i % 7) / 7); // 不触发随机事件、触发突发事件、轮换池索引
+    maybeTriggerEvents();
+    assert.ok(String(gameState.currentEventText || '').indexOf('不及格风险') < 0, '学业好不应有挂科预警');
+    assert.ok(String(gameState.currentEventText || '').indexOf('重感冒') < 0, '健康好不应突然生病');
+  }
+  // 低学业时挂科预警可以触发
+  gameState.study = 40;
+  assert.strictEqual(checkCond(findSuddenEvent('S_FAIL_WARN').requires).ok, true, '学业差可以有挂科预警');
+  gameState.dating = false;
+});
+
+test('起名：开局弹窗写入名字，留空回退默认，剧情文本替换 {name}', function () {
+  startGame();
+  const nameInput = elementCache['name-input'];
+  const nameConfirm = elementCache['name-confirm'];
+  assert.ok(nameConfirm._listeners.click && nameConfirm._listeners.click.length > 0, 'name-confirm 缺少监听器');
+  nameInput.value = '  李逍遥  ';
+  nameConfirm.click('click');
+  assert.strictEqual(gameState.name, '李逍遥', '名字应去首尾空格后写入');
+  // 选定目标进入剧情后，序章出身事件的文本应渲染自定义名字
+  const academicBtn = elementCache['goal-btn-academic'];
+  academicBtn.click('click');
+  assert.strictEqual(gameState.stage, 'story');
+  // 第一个事件是视角性别选择，推进到出身事件
+  const genderEvent = findStoryEvent('PROLOGUE_GENDER');
+  handleStoryChoice(genderEvent.choices[0]);
+  const storyText = elementCache['text-area'].textContent;
+  assert.ok(storyText.indexOf('李逍遥') >= 0, '剧情文本应渲染自定义名字');
+  assert.ok(storyText.indexOf('{name}') < 0, '剧情文本不应残留占位符');
+  // 留空回退默认
+  startGame();
+  nameInput.value = '';
+  nameConfirm.click('click');
+  assert.strictEqual(gameState.name, CONFIG.DEFAULT_PLAYER_NAME, '留空应回退默认名字');
 });
 
 test('恋爱中不触发表白事件，单身不触发恋人约会事件', function () {
@@ -1133,22 +1197,20 @@ test('行动按钮效果文案不再暴露内部好感键', function () {
   assert.ok(text.indexOf('社交 +10') >= 0, '应保留可见属性效果');
 });
 
-test('属性面板开关：迷雾解锁后默认收起，可手动开关且持久化', function () {
+test('属性面板：游戏全程隐藏，仅结局阶段公布显示', function () {
   startGame();
-  gameState.showStats = true;
-  gameState.statsOpen = false;
-  saveState();
-  const toggle = elementCache['attr-toggle'];
-  assert.ok(toggle._listeners.click && toggle._listeners.click.length > 0, 'attr-toggle 缺少监听器');
-  assert.strictEqual(gameState.statsOpen, false);
-  toggle.click('click');
-  assert.strictEqual(gameState.statsOpen, true, '点击开关应展开面板');
-  assert.strictEqual(JSON.parse(localStorageStub.getItem(CONFIG.STORAGE_KEY)).statsOpen, true, '展开状态持久化');
-  toggle.click('click');
-  assert.strictEqual(gameState.statsOpen, false, '再次点击应收起面板');
-  // 未解锁迷雾时开关不应可见（逻辑层：showStats=false 时 statsOpen 不影响资格）
-  gameState.showStats = false;
-  assert.strictEqual(gameState.statsOpen, false);
+  gameState.stage = 'story';
+  renderState();
+  assert.notStrictEqual(elementCache['attr-panel'].classList.lastOp('stats-visible'), 'add',
+    '剧情阶段面板不应显示');
+  gameState.stage = 'ended';
+  renderState();
+  assert.strictEqual(elementCache['attr-panel'].classList.lastOp('stats-visible'), 'add',
+    '结局阶段应公布属性面板');
+  gameState.stage = 'playing';
+  renderState();
+  assert.strictEqual(elementCache['attr-panel'].classList.lastOp('stats-visible'), 'remove',
+    '行动阶段面板应隐藏');
 });
 
 // ============ 汇总 ============

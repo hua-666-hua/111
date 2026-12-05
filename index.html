@@ -17,8 +17,7 @@
       </div>
     </header>
 
-    <!-- 属性面板开关（属性迷雾解锁后显示） + 六维属性面板 -->
-    <button id="attr-toggle" class="attr-toggle hidden">显示属性</button>
+    <!-- 属性面板：仅结局结算时公布 -->
     <section id="attr-panel" class="attr-panel">
       <div class="attr-item">
         <div class="attr-top">
@@ -80,6 +79,18 @@
   <audio id="click-audio" preload="auto"></audio>
 
   <!-- 开局目标选择弹窗（点击开始后、正式进入游戏前） -->
+  <!-- 起名弹窗：开局先给自己起名字，再选人生目标 -->
+  <div id="name-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">给自己起个名字</h2>
+      <p class="modal-text">即将开始四年的大学人生。留下你的名字（留空则叫"小明"）：</p>
+      <input id="name-input" class="name-input" type="text" maxlength="12" placeholder="你的名字" />
+      <div class="modal-actions">
+        <button id="name-confirm" class="modal-btn">确定，选择人生目标</button>
+      </div>
+    </div>
+  </div>
+
   <div id="goal-modal" class="modal-overlay hidden">
     <div class="modal-box">
       <h2 class="modal-title">选择你的大学目标</h2>
@@ -106,9 +117,13 @@
     <div class="modal-box">
       <h2 class="modal-title">人生的十字路口</h2>
       <p class="modal-text">大二结束了，你站在人生的十字路口。要停下来看看自己现在的状态吗？</p>
-      <div class="modal-actions">
+      <p id="fog-detail" class="modal-text hidden"></p>
+      <div id="fog-actions" class="modal-actions">
         <button id="fog-skip" class="modal-btn modal-btn-ghost">继续迷茫</button>
         <button id="fog-show" class="modal-btn">查看当前属性</button>
+      </div>
+      <div id="fog-after" class="modal-actions hidden">
+        <button id="fog-continue" class="modal-btn">看完继续走下去</button>
       </div>
     </div>
   </div>

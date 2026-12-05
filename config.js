@@ -2,6 +2,9 @@
 // 遵循 .trae/rules/project_rules.md：所有常量集中定义于此，禁止在逻辑代码中硬编码
 
 const CONFIG = {
+  // 玩家默认名字（开局未输入或留空时使用）
+  DEFAULT_PLAYER_NAME: '小明',
+
   // 学期（semester 1~8 汉化名称，索引 = semester - 1）
   SEMESTER_NAMES: [
     '大一上', '大一下', '大二上', '大二下',

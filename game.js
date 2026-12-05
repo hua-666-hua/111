@@ -21,8 +21,7 @@ const gameState = {
   gender: null,                 // 视角性别（'male'/'female'），由序章选择；决定室友与恋爱线阵容
   tags: [],                     // 开局关键选择（出身、专业等，用于结局回顾）
   goal: null,                   // 开局目标（'academic'/'social'/'money'），开局弹窗选择
-  showStats: false,             // 属性迷雾：false 时无权查看属性；大二下结束后解锁查看资格
-  statsOpen: false              // 属性面板是否展开（迷雾解锁后由玩家手动开关，默认收起）
+  name: CONFIG.DEFAULT_PLAYER_NAME // 玩家名字（开局起名弹窗设置，剧情文本用 {name} 占位）
 };
 
 // 性格特质隐藏分（外向/内向、理想/现实、理智/情感、规划/随性），初始 0；维度对与步长取自 CONFIG
@@ -272,8 +271,8 @@ function loadState() {
     gameState.loveTarget = (typeof parsed.loveTarget === 'string' && findNpc(parsed.loveTarget)) ? parsed.loveTarget : null;
     gameState.gender = (parsed.gender === 'male' || parsed.gender === 'female') ? parsed.gender : null;
     gameState.goal = (parsed.goal && GOALS[parsed.goal]) ? parsed.goal : null;
-    gameState.showStats = parsed.showStats === true;
-    gameState.statsOpen = parsed.statsOpen === true;
+    gameState.name = (typeof parsed.name === 'string' && parsed.name.trim())
+      ? parsed.name.trim() : CONFIG.DEFAULT_PLAYER_NAME;
     CONFIG.TRAIT_DIMS.forEach(function (pair) {
       [pair.first.key, pair.second.key].forEach(function (key) {
         gameState.traits[key] = (parsed.traits && typeof parsed.traits[key] === 'number')
@@ -307,20 +306,10 @@ function syncSemesterBadge() {
   }
 }
 
-// 属性迷雾：showStats=false 时面板与开关都隐藏；解锁后面板默认收起，由玩家通过开关按钮控制
+// 属性迷雾：游戏全程隐藏属性面板，仅大四结局结算时公布最终属性
 function syncStatsPanel() {
   if (!attrPanelEl) return;
-  const toggleBtn = document.getElementById('attr-toggle');
-  if (!gameState.showStats) {
-    attrPanelEl.classList.remove('stats-visible');
-    if (toggleBtn) toggleBtn.classList.add('hidden');
-    return;
-  }
-  if (toggleBtn) {
-    toggleBtn.classList.remove('hidden');
-    toggleBtn.textContent = gameState.statsOpen ? '隐藏属性' : '显示属性';
-  }
-  if (gameState.statsOpen) {
+  if (gameState.stage === 'ended') {
     attrPanelEl.classList.add('stats-visible');
   } else {
     attrPanelEl.classList.remove('stats-visible');
@@ -389,11 +378,15 @@ function renderState() {
 }
 
 // 剧情文本（变体已解析；上一选项的概率结果文本作为前缀展示一次）
+function fillName(text) {
+  return String(text).replace(/\{name\}/g, gameState.name);
+}
+
 function buildStoryText() {
   const event = findStoryEvent(gameState.storyQueue[0]);
   if (!event) return '';
   const resolved = resolveEvent(event);
-  let text = resolved.text;
+  let text = fillName(resolved.text);
   if (gameState.lastResultText) {
     text = '【结果】' + gameState.lastResultText + '\n\n' + text;
   }
@@ -675,13 +668,19 @@ function maybeTriggerEvents() {
       gameState.pendingRandom = pool[Math.floor(Math.random() * pool.length)].id;
     }
   }
-  // 2) 突发事件：自动结算，文案显示在文字区
+  // 2) 突发事件：自动结算，文案显示在文字区；事件自身 requires 不满足的不入池（如学业好不触发挂科预警）
   gameState.currentEventText = null;
   if (SUDDEN_EVENTS.length > 0 && Math.random() < CONFIG.RANDOM_EVENT_CHANCE) {
-    const event = SUDDEN_EVENTS[Math.floor(Math.random() * SUDDEN_EVENTS.length)];
-    applyEffects(event.effects);
-    applyNpcEffects(event.npc);
-    gameState.currentEventText = event.text;
+    const suddenPool = [];
+    for (let i = 0; i < SUDDEN_EVENTS.length; i++) {
+      if (checkCond(SUDDEN_EVENTS[i].requires).ok) suddenPool.push(SUDDEN_EVENTS[i]);
+    }
+    if (suddenPool.length > 0) {
+      const event = suddenPool[Math.floor(Math.random() * suddenPool.length)];
+      applyEffects(event.effects);
+      applyNpcEffects(event.npc);
+      gameState.currentEventText = event.text;
+    }
   }
   saveState();
 }
@@ -712,35 +711,44 @@ settleNextEl.addEventListener('click', startNextSemester);
 const fogModalEl = document.getElementById('fog-modal');
 const fogShowEl = document.getElementById('fog-show');
 const fogSkipEl = document.getElementById('fog-skip');
+const fogDetailEl = document.getElementById('fog-detail');
+const fogActionsEl = document.getElementById('fog-actions');
+const fogAfterEl = document.getElementById('fog-after');
+const fogContinueEl = document.getElementById('fog-continue');
 
 let fogHandled = false; // 本次人生是否已处理过迷雾抉择（跳过或查看后不再弹出）
 
 function showFogModal() {
+  // 每次弹出都重置为初始抉择状态
+  fogDetailEl.classList.add('is-hidden');
+  fogActionsEl.classList.remove('is-hidden');
+  fogAfterEl.classList.add('is-hidden');
   fogModalEl.classList.remove('hidden');
 }
 
-// "查看当前属性"：解锁查看资格并当场展开面板（此后由玩家手动开关），再进入下一学期
+// "查看当前属性"：在弹窗内展示六维明细（非常驻面板），看完点"继续走下去"即收起
 fogShowEl.addEventListener('click', function () {
-  gameState.showStats = true;
-  gameState.statsOpen = true;
+  fogDetailEl.textContent = CONFIG.ATTRS.map(function (attr) {
+    const value = gameState[attr.key];
+    const detail = attr.display === 'chip' ? '' : '（进度 ' +
+      Math.round(((value - attr.min) / (attr.max - attr.min)) * 100) + '%）';
+    return attr.icon + ' ' + attr.label + '：' + value + detail;
+  }).join('\n');
+  fogDetailEl.classList.remove('is-hidden');
+  fogActionsEl.classList.add('is-hidden');
+  fogAfterEl.classList.remove('is-hidden');
+});
+
+// "看完继续走下去"：属性面板继续隐藏（仅结局时公布最终属性）
+fogContinueEl.addEventListener('click', function () {
+  playClickSound();
   fogHandled = true;
   fogModalEl.classList.add('hidden');
   saveState();
   startNextSemester();
 });
 
-// 属性面板开关（迷雾解锁后出现）：玩家手动显示/收起面板
-const attrToggleBtn = document.getElementById('attr-toggle');
-if (attrToggleBtn) {
-  attrToggleBtn.addEventListener('click', function () {
-    playClickSound();
-    gameState.statsOpen = !gameState.statsOpen;
-    saveState();
-    renderState();
-  });
-}
-
-// "继续迷茫"：不看属性，直接进入下一学期（面板保持隐藏）
+// "继续迷茫"：不看属性，直接进入下一学期
 fogSkipEl.addEventListener('click', function () {
   fogHandled = true;
   fogModalEl.classList.add('hidden');
@@ -749,30 +757,22 @@ fogSkipEl.addEventListener('click', function () {
 
 function openSettleModal() {
   choicesAreaEl.textContent = '';
-  // 属性迷雾：解除前（showStats=false）只给定性描述不报数值；解除后显示具体数值
-  let summary;
-  if (gameState.showStats) {
-    summary = CONFIG.ATTRS.map(function (attr) {
-      return attr.label + ' ' + gameState[attr.key];
-    }).join('　');
-    summary = '半年时光一晃而过，你的属性是：\n' + summary;
-  } else {
-    summary = CONFIG.ATTRS.map(function (attr) {
-      const p = Math.round(((gameState[attr.key] - attr.min) / (attr.max - attr.min)) * 100);
-      let desc = CONFIG.SETTLE_VAGUE_LEVELS[CONFIG.SETTLE_VAGUE_LEVELS.length - 1].desc;
-      for (let i = 0; i < CONFIG.SETTLE_VAGUE_LEVELS.length; i++) {
-        if (p >= CONFIG.SETTLE_VAGUE_LEVELS[i].above) { desc = CONFIG.SETTLE_VAGUE_LEVELS[i].desc; break; }
-      }
-      return attr.label + '：感觉' + desc;
-    }).join('　');
-    summary = '半年时光一晃而过。雾还没散，你只能凭感觉掂量自己的状态：\n' + summary;
-  }
+  // 属性迷雾：结算弹窗全程只给定性描述，具体数值留到结局公布
+  const summary = CONFIG.ATTRS.map(function (attr) {
+    const p = Math.round(((gameState[attr.key] - attr.min) / (attr.max - attr.min)) * 100);
+    let desc = CONFIG.SETTLE_VAGUE_LEVELS[CONFIG.SETTLE_VAGUE_LEVELS.length - 1].desc;
+    for (let i = 0; i < CONFIG.SETTLE_VAGUE_LEVELS.length; i++) {
+      if (p >= CONFIG.SETTLE_VAGUE_LEVELS[i].above) { desc = CONFIG.SETTLE_VAGUE_LEVELS[i].desc; break; }
+    }
+    return attr.label + '：感觉' + desc;
+  }).join('　');
+  const summaryText = '半年时光一晃而过。雾还没散，你只能凭感觉掂量自己的状态：\n' + summary;
   const titles = [];
   if (gameState.study > CONFIG.TITLE_STUDY_ABOVE) titles.push('【学霸】');
   if (gameState.social > CONFIG.TITLE_SOCIAL_ABOVE) titles.push('【社交达人】');
   const titleText = titles.length > 0 ? '\n本学期获得称号：' + titles.join('、') : '';
   settleTextEl.textContent = '【' + getSemesterName(gameState.semester) + '】结束。\n' +
-    summary + titleText;
+    summaryText + titleText;
   settleModalEl.classList.remove('hidden');
 }
 
@@ -783,8 +783,8 @@ function startNextSemester() {
     judgeEnding();
     return;
   }
-  // 属性迷雾：第 4 学期结束（进入第 5 学期前）暂停流程，弹出抉择弹窗
-  if (gameState.semester === CONFIG.SEMESTER_FOG_SEMESTER && !gameState.showStats && !fogHandled) {
+  // 属性迷雾：第 4 学期结束（进入第 5 学期前）暂停流程，弹出抉择弹窗（每次人生仅一次）
+  if (gameState.semester === CONFIG.SEMESTER_FOG_SEMESTER && !fogHandled) {
     showFogModal();
     return;
   }
@@ -869,6 +869,10 @@ function showEnding(endingId) {
   const ending = findEnding(endingId);
   const endingText = (gameState.gender === 'female' && ending.textFemale) ? ending.textFemale : ending.text;
   const recap = buildRecap();
+  // 最终属性公布（迷雾散去）
+  const finalAttrs = CONFIG.ATTRS.map(function (attr) {
+    return attr.icon + ' ' + attr.label + '：' + gameState[attr.key];
+  }).join('\n');
   // 开局目标检验
   let goalLine = '';
   if (gameState.goal && GOALS[gameState.goal]) {
@@ -877,7 +881,8 @@ function showEnding(endingId) {
       (isGoalReached() ? ' → 目标达成！' : ' → 未能达成（' + GOALS[gameState.goal].hint + '）');
   }
   textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
-    (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') + goalLine;
+    (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') +
+    '\n\n———— 最终属性 ————\n' + finalAttrs + goalLine;
   renderState();
 
   choicesAreaEl.textContent = '';
@@ -931,8 +936,7 @@ function restartGame() {
   gameState.tags = [];
   gameState.flags = [];
   gameState.goal = null;
-  gameState.showStats = false;
-  gameState.statsOpen = false;
+  gameState.name = CONFIG.DEFAULT_PLAYER_NAME;
   CONFIG.ATTRS.forEach(function (attr) {
     gameState[attr.key] = attr.initial;
   });
@@ -1043,8 +1047,6 @@ function startGame(goal) {
   gameState.tags = [];
   gameState.flags = [];
   gameState.goal = (goal && GOALS[goal]) ? goal : null; // 开局目标由弹窗选择
-  gameState.showStats = false; // 属性迷雾重新生效
-  gameState.statsOpen = false; // 面板重新收起
   fogHandled = false;
   CONFIG.ATTRS.forEach(function (attr) {
     gameState[attr.key] = attr.initial;
@@ -1066,10 +1068,24 @@ function startGame(goal) {
 
 const startBtnEl = document.getElementById('start-btn');
 const goalModalEl = document.getElementById('goal-modal');
+const nameModalEl = document.getElementById('name-modal');
+const nameInputEl = document.getElementById('name-input');
+const nameConfirmEl = document.getElementById('name-confirm');
 
 startBtnEl.addEventListener('click', function () {
   playClickSound();
-  goalModalEl.classList.remove('hidden'); // 先弹目标选择，选定后再 startGame
+  // 先起名字，再选目标
+  nameInputEl.value = '';
+  nameModalEl.classList.remove('hidden');
+});
+
+nameConfirmEl.addEventListener('click', function () {
+  playClickSound();
+  const input = nameInputEl.value.trim();
+  gameState.name = input || CONFIG.DEFAULT_PLAYER_NAME;
+  saveState();
+  nameModalEl.classList.add('hidden');
+  goalModalEl.classList.remove('hidden'); // 起名完成后进入目标选择
 });
 
 Object.keys(GOALS).forEach(function (goalId) {

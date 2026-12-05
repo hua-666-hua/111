@@ -126,7 +126,7 @@ const STORY_EVENTS = {
       ]
     },
     { id: 'PROLOGUE_ORIGIN',
-      text: '九月，你拖着行李箱站在大学校门口。阳光正好，新生们来来往往。你叫小明，18岁。在踏入校门之前，先告诉我——你来自哪里？',
+      text: '九月，你拖着行李箱站在大学校门口。阳光正好，新生们来来往往。你叫{name}，18岁。在踏入校门之前，先告诉我——你来自哪里？',
       choices: [
         { label: '大城市', traits: { waiXiang: 2, xianShi: 2 }, tag: '大城市', effects: { money: 1000, social: 10 },
           npc: {}, resultText: '你见过世面，卡里的生活费也比别人厚实。' },
@@ -734,6 +734,7 @@ const RANDOM_EVENTS = [
 const SUDDEN_EVENTS = [
   { id: 'S_SICK', name: '生病',
     text: '一场重感冒突然袭来。你在校医院排了两个小时队，拿了三盒药，交了一笔并不便宜的费用。',
+    requires: { attrsBelow: { health: 60 } }, // 身体健康的人不容易突然病倒
     effects: { health: -15, money: -300 } },
   { id: 'S_HOME_MONEY', name: '家里给钱',
     text: '妈妈打来电话："天冷了，卡里给你打了点钱，别在吃上省。"',
@@ -743,6 +744,7 @@ const SUDDEN_EVENTS = [
     effects: { mood: 10, social: 5 } },
   { id: 'S_FAIL_WARN', name: '挂科预警',
     text: '教务系统弹出一条红色通知：你有一门课程的期末成绩存在不及格风险。',
+    requires: { attrsBelow: { study: 60 } }, // 学业扎实的人不该临近毕业还有挂科风险
     effects: { study: -10 } }
 ];
 
