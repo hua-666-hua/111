@@ -960,6 +960,31 @@ test('首次集齐时间戳：集齐时写入 firstCompletedAt，已有值不覆
   assert.strictEqual(localStorageStub.getItem(CONFIG.FIRST_COMPLETED_KEY), '12345', '已有时间戳不应被覆盖');
 });
 
+test('图鉴集齐用时：首次解锁记录起点，集齐进度显示总用时文案', function () {
+  delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  delete storageData[CONFIG.FIRST_COMPLETED_KEY];
+  delete storageData[CONFIG.COLLECTION_STARTED_KEY];
+  startGame();
+  // 首次解锁 → 记录收集起点
+  unlockEndings(['学术大佬']);
+  assert.ok(parseInt(storageData[CONFIG.COLLECTION_STARTED_KEY], 10) > 0, '首次解锁应记录起点时间');
+  // 模拟 2 小时前开始收集，且已在结算时记录集齐时间
+  storageData[CONFIG.COLLECTION_STARTED_KEY] = String(Date.now() - 2 * 3600 * 1000);
+  storageData[CONFIG.FIRST_COMPLETED_KEY] = String(Date.now());
+  unlockEndings(ENDINGS.map(function (e) { return e.name; }));
+  elementCache['gallery-btn'].click('click');
+  assert.ok(elementCache['gallery-progress'].textContent.indexOf('总用时') >= 0, '集齐进度应显示总用时');
+  assert.ok(elementCache['gallery-progress'].textContent.indexOf('2 小时 0 分钟') >= 0, '用时计算应为 2 小时 0 分钟，实际：' + elementCache['gallery-progress'].textContent);
+  // 起点缺失时不显示用时（兼容老存档）
+  delete storageData[CONFIG.COLLECTION_STARTED_KEY];
+  elementCache['gallery-btn'].click('click');
+  assert.ok(elementCache['gallery-progress'].textContent.indexOf('总用时') < 0, '无起点时间不应显示用时');
+  // 起点晚于集齐时间（异常数据）也不显示
+  storageData[CONFIG.COLLECTION_STARTED_KEY] = String(Date.now() + 1000);
+  elementCache['gallery-btn'].click('click');
+  assert.ok(elementCache['gallery-progress'].textContent.indexOf('总用时') < 0, '异常起点不应显示用时');
+});
+
 test('结局图鉴 UI：网格 17 格、未解锁显示？？？，集齐显示金色祝贺横幅', function () {
   delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
   delete storageData[CONFIG.FIRST_COMPLETED_KEY];

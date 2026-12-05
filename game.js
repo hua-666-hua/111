@@ -849,8 +849,23 @@ function unlockEndings(names) {
   }
   try {
     localStorage.setItem(CONFIG.UNLOCK_ENDINGS_KEY, JSON.stringify(unlocked));
+    // 首次解锁任意结局时记录收集起点（集齐用时 = 首次集齐 - 此值）
+    if (unlocked.length > 0 && !localStorage.getItem(CONFIG.COLLECTION_STARTED_KEY)) {
+      localStorage.setItem(CONFIG.COLLECTION_STARTED_KEY, String(Date.now()));
+    }
   } catch (e) { /* 写入失败不影响本局结算 */ }
   return unlocked;
+}
+
+// 毫秒时长转可读文案：天/小时/分钟
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (days > 0) return days + ' 天 ' + hours + ' 小时 ' + mins + ' 分钟';
+  if (hours > 0) return hours + ' 小时 ' + mins + ' 分钟';
+  return mins + ' 分钟 ' + (totalSec % 60) + ' 秒';
 }
 
 function findEndingByName(name) {
@@ -873,8 +888,12 @@ function renderGallery() {
   const unlocked = getUnlockedEndings();
   const all = unlocked.length >= ENDINGS.length;
   let progressText = '已收集 ' + unlocked.length + ' / ' + ENDINGS.length;
-  // 首次集齐时间（排行榜/纪念展示）
+  // 首次集齐时间与总用时（排行榜/纪念展示）
   if (all) {
+    let startedMs = NaN;
+    try {
+      startedMs = parseInt(localStorage.getItem(CONFIG.COLLECTION_STARTED_KEY) || '', 10);
+    } catch (e) { /* 读取失败忽略 */ }
     try {
       const ms = parseInt(localStorage.getItem(CONFIG.FIRST_COMPLETED_KEY) || '', 10);
       if (!isNaN(ms) && ms > 0) {
@@ -882,6 +901,9 @@ function renderGallery() {
         const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
         progressText += '　·　🏆 首次集齐于 ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) +
           '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        if (!isNaN(startedMs) && startedMs > 0 && startedMs <= ms) {
+          progressText += '　·　⏱ 总用时 ' + formatDuration(ms - startedMs);
+        }
       }
     } catch (e) { /* 读取失败忽略 */ }
   }

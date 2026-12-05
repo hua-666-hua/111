@@ -83,5 +83,6 @@ const CONFIG = {
   // localStorage 存档键名
   STORAGE_KEY: 'univ-life-save', // 核心状态存档
   UNLOCK_ENDINGS_KEY: 'unlockedEndings', // 结局图鉴：已收集结局名数组（跨局持久）
-  FIRST_COMPLETED_KEY: 'firstCompletedAt' // 首次集齐全结局的时间戳（毫秒，后端排行榜用）
+  FIRST_COMPLETED_KEY: 'firstCompletedAt', // 首次集齐全结局的时间戳（毫秒，后端排行榜用）
+  COLLECTION_STARTED_KEY: 'collectionStartedAt' // 首次解锁任意结局的时间戳（毫秒），用于计算集齐用时
 };
