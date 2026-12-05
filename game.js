@@ -872,7 +872,20 @@ const galleryCloseEl = document.getElementById('gallery-close');
 function renderGallery() {
   const unlocked = getUnlockedEndings();
   const all = unlocked.length >= ENDINGS.length;
-  galleryProgressEl.textContent = '已收集 ' + unlocked.length + ' / ' + ENDINGS.length;
+  let progressText = '已收集 ' + unlocked.length + ' / ' + ENDINGS.length;
+  // 首次集齐时间（排行榜/纪念展示）
+  if (all) {
+    try {
+      const ms = parseInt(localStorage.getItem(CONFIG.FIRST_COMPLETED_KEY) || '', 10);
+      if (!isNaN(ms) && ms > 0) {
+        const d = new Date(ms);
+        const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+        progressText += '　·　🏆 首次集齐于 ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) +
+          '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      }
+    } catch (e) { /* 读取失败忽略 */ }
+  }
+  galleryProgressEl.textContent = progressText;
   // 全收集彩蛋：金色发光祝贺横幅
   if (all) {
     galleryCelebrateEl.classList.remove('hidden');
@@ -1006,6 +1019,20 @@ function showEnding(endingId) {
   }
   const collectedLine = '\n\n———— 结局图鉴 ————\n已收集 ' + unlocked.length + ' / ' + ENDINGS.length +
     ' 个结局' + (allCollected ? '　🏆 全结局收集达成！' : '（开始界面可查看【结局图鉴】）');
+  // 首次集齐时间戳（后端排行榜用）：只在第一次集齐时记录，之后不覆盖
+  let firstCompletedMs = null;
+  if (allCollected) {
+    try {
+      const raw = localStorage.getItem(CONFIG.FIRST_COMPLETED_KEY);
+      const existing = raw ? parseInt(raw, 10) : NaN;
+      if (!isNaN(existing) && existing > 0) {
+        firstCompletedMs = existing;
+      } else {
+        firstCompletedMs = Date.now();
+        localStorage.setItem(CONFIG.FIRST_COMPLETED_KEY, String(firstCompletedMs));
+      }
+    } catch (e) { /* 读写失败不影响结算 */ }
+  }
   textAreaEl.textContent = '【结局 · ' + ending.name + '】\n\n' + endingText +
     (recap ? '\n\n———— 四年回顾 ————\n' + recap : '') +
     '\n\n———— 最终属性 ————\n' + finalAttrs + achievementLine + collectedLine + goalLine;

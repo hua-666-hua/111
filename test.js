@@ -903,8 +903,66 @@ test('结局图鉴：达成结局去重收集持久化，损坏数据回退空�
   assert.strictEqual(getUnlockedEndings().join(','), '学术大佬', '非法结局名应被过滤且去重');
 });
 
+test('创业线资源核算：startup 加分来源足以在不依赖运气的情况下达成校园传说门槛(50)', function () {
+  startGame();
+  // E3_STARTUP 创业选项效果
+  const ev = findStoryEvent('E3_STARTUP');
+  const join = ev.choices.find(function (c) { return c.label === '加入'; });
+  const invest = ev.choices.find(function (c) { return c.label === '只投钱不参与'; });
+  const partner = ev.choices.find(function (c) { return c.label === '拉陈嘉树合伙'; });
+  assert.strictEqual(join.effects.startup, 20);
+  assert.strictEqual(invest.effects.startup, 10);
+  assert.strictEqual(partner.effects.startup, 25);
+  assert.strictEqual(join.outcomes[0].effects.startup, 10, '创业成功再奖励');
+  // 后续创业选项在 startup 达标后解锁且继续加分
+  const future = findStoryEvent('E5_FUTURE');
+  const follow = future.choices.find(function (c) { return c.label === '跟着赵启明创业'; });
+  const media = future.choices.find(function (c) { return c.flag === 'FLAG_SELF_MEDIA' || c.label === '做自媒体'; });
+  assert.strictEqual(follow.effects.startup, 20);
+  assert.strictEqual(media.effects.startup, 10);
+  // 保底路径（两个创业 outcome 全部失败也不依赖概率）：合伙25 + 跟赵20 + 自媒体10 + 摆摊8 = 63 ≥ 50
+  const stall = VACATIONS.summer.flatMap(function (v) { return v.choices || []; })
+    .find(function (c) { return c.label === '摆摊卖冰粉练胆子'; });
+  assert.strictEqual(stall.effects.startup, 8);
+  const guaranteed = partner.effects.startup + follow.effects.startup + media.effects.startup + stall.effects.startup;
+  assert.ok(guaranteed >= 50, '无概率保底路径 startup 总和应≥50，实际 ' + guaranteed);
+  // 动态验证：跟赵启明创业在 startup≥20 时可选
+  gameState.startup = 20;
+  assert.strictEqual(checkCond(follow.requires).ok, true, 'startup 20 应解锁跟赵启明创业');
+});
+
+test('首次集齐时间戳：集齐时写入 firstCompletedAt，已有值不覆盖，未集齐不写', function () {
+  delete storageData[CONFIG.FIRST_COMPLETED_KEY];
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.money = 100;
+  startNextSemester(); // 平凡之路 → 未集齐
+  assert.strictEqual(localStorageStub.getItem(CONFIG.FIRST_COMPLETED_KEY), null, '未集齐不应写入');
+
+  delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  unlockEndings(ENDINGS.map(function (e) { return e.name; })); // 模拟集齐
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.money = 100;
+  startNextSemester(); // 结算 → 集齐状态
+  const first = parseInt(localStorageStub.getItem(CONFIG.FIRST_COMPLETED_KEY), 10);
+  assert.ok(first > 0, '集齐时应写入时间戳');
+
+  // 已有值不覆盖
+  storageData[CONFIG.FIRST_COMPLETED_KEY] = '12345';
+  startGame();
+  gameState.semester = CONFIG.SEMESTER_MAX;
+  gameState.actionPoints = 0;
+  gameState.money = 100;
+  startNextSemester();
+  assert.strictEqual(localStorageStub.getItem(CONFIG.FIRST_COMPLETED_KEY), '12345', '已有时间戳不应被覆盖');
+});
+
 test('结局图鉴 UI：网格 17 格、未解锁显示？？？，集齐显示金色祝贺横幅', function () {
   delete storageData[CONFIG.UNLOCK_ENDINGS_KEY];
+  delete storageData[CONFIG.FIRST_COMPLETED_KEY];
   const btn = elementCache['gallery-btn'];
   assert.ok(btn._listeners.click && btn._listeners.click.length > 0, 'gallery-btn 缺少监听器');
   btn.click('click'); // 空图鉴
@@ -926,7 +984,8 @@ test('结局图鉴 UI：网格 17 格、未解锁显示？？？，集齐显示�
   // 集齐全部 → 金色横幅 + 按钮发光
   unlockEndings(ENDINGS.map(function (e) { return e.name; }));
   btn.click('click');
-  assert.strictEqual(elementCache['gallery-progress'].textContent, '已收集 ' + ENDINGS.length + ' / ' + ENDINGS.length);
+  assert.ok(elementCache['gallery-progress'].textContent.indexOf('已收集 ' + ENDINGS.length + ' / ' + ENDINGS.length) === 0,
+    '集齐后进度应显示满值（可附首次集齐时间）');
   assert.strictEqual(elementCache['gallery-celebrate'].classList.lastOp('hidden'), 'remove',
     '集齐后祝贺横幅应显示');
   assert.strictEqual(elementCache['gallery-btn'].classList.lastOp('gallery-complete'), 'add',

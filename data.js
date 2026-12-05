@@ -318,23 +318,23 @@ const STORY_EVENTS = {
         choices: [
           { label: '加入', traits: { waiXiang: 2 }, requires: { attrs: { money: 1000 } },
             outcomes: [
-              { chance: 0.5, effects: { money: 1500, social: 10, study: -10 }, resultText: '外卖生意火爆，你分到了第一桶金！' },
+              { chance: 0.5, effects: { money: 1500, social: 10, study: -10, startup: 10 }, resultText: '外卖生意火爆，你分到了第一桶金！' },
               { effects: { money: -500, mood: -10 }, flag: 'FLAG_DEBT', resultText: '订单惨淡，亏了。你背上了债。' }
             ],
-            effects: { money: -1000, study: -10, social: 10 } },
+            effects: { money: -1000, study: -10, social: 10, startup: 20 } },
           { label: '拒绝', traits: { liZhi: 2 }, effects: { study: 5 }, npc: { zhao: -5 } },
           { label: '只投钱不参与', traits: { xianShi: 2 }, requires: { attrs: { money: 500 } },
             outcomes: [
               { chance: 0.5, effects: { money: 800 }, resultText: '躺赚。赵启明够意思。' },
               { effects: { mood: -10, flag: 'FLAG_DEBT' }, resultText: '血本无归。你的钱打了水漂。' }
             ],
-            effects: { money: -500 } },
+            effects: { money: -500, startup: 10 } },
           { label: '拉陈嘉树合伙', traits: { waiXiang: 2 }, requires: { npc: { chen: 50 } },
             outcomes: [
-              { chance: 0.7, effects: { money: 1200, social: 10 }, flag: 'FLAG_CAMPUS_LEGEND', resultText: '你和陈嘉树把生意做成了校园传说！' },
+              { chance: 0.7, effects: { money: 1200, social: 10, startup: 10 }, flag: 'FLAG_CAMPUS_LEGEND', resultText: '你和陈嘉树把生意做成了校园传说！' },
               { effects: { mood: -10, flag: 'FLAG_DEBT' }, resultText: '创业失败，但好兄弟不怪你。' }
             ],
-            effects: { money: -500 }, npc: { chen: 10 } },
+            effects: { money: -500, startup: 25 }, npc: { chen: 10 } },
           { label: '听王教授劝退', traits: { liZhi: 2 }, requires: { npc: { wang: 50 } },
             effects: { study: 10 }, resultText: '"年轻人，先把本事练扎实。"你听了劝，避开了一个大坑。' }
         ]
@@ -403,12 +403,12 @@ const STORY_EVENTS = {
             effects: { mood: 10, love: 10, loveNpc: 5 } },
           { label: '跟着赵启明创业', traits: { waiXiang: 2, liXiang: 2 }, requires: { startup: 20 },
             outcomes: [
-              { chance: 0.5, effects: { money: 2000, social: 10 }, resultText: '项目起来了！你的名字开始在小圈子里流传。' },
+              { chance: 0.5, effects: { money: 2000, social: 10, startup: 10 }, resultText: '项目起来了！你的名字开始在小圈子里流传。' },
               { effects: { money: -1000, mood: -15 }, flag: 'FLAG_DEBT', resultText: '又黄了。创业路上尸横遍野。' }
             ],
-            effects: { social: 5, study: -10 } },
+            effects: { social: 5, study: -10, startup: 20 } },
           { label: '做自媒体', traits: { liXiang: 2 }, hidden: true, requires: { attrs: { social: 70 } },
-            effects: { social: 10, mood: 5 }, flag: 'FLAG_SELF_MEDIA',
+            effects: { social: 10, mood: 5, startup: 10 }, flag: 'FLAG_SELF_MEDIA',
             resultText: '你开了账号，镜头前磕磕绊绊，但第一条视频小火了一把。' }
         ]
       },
@@ -716,7 +716,8 @@ const VACATIONS = {
         { label: '跟老师做暑期项目', traits: { neiXiang: 2 }, requires: { npc: { wang: 30 } },
           effects: { study: 15, social: 5 }, npc: { wang: 10 },
           resultText: '王教授把你的名字写进了项目组名单。' },
-        { label: '摆摊卖冰粉练胆子', traits: { waiXiang: 2, xianShi: 2 }, effects: { money: 600, social: 10, study: -5 } }
+        { label: '摆摊卖冰粉练胆子', traits: { waiXiang: 2, xianShi: 2 }, effects: { money: 600, social: 10, study: -5, startup: 8 },
+          resultText: '吆喝声越来越顺口，你还摸清了人流高峰的规律。' }
       ]
     }
   ]
