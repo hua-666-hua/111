@@ -55,6 +55,7 @@
           <button id="menu-btn" class="header-btn menu-btn hidden">☰</button>
           <div id="game-menu" class="game-menu hidden">
             <button id="back-lobby-btn" class="menu-item">💾 保存并返回大厅</button>
+            <button id="menu-gallery-btn" class="menu-item">📖 查看结局图鉴</button>
             <button id="sound-btn" class="menu-item">音效：开</button>
           </div>
         </div>
@@ -226,7 +227,7 @@
   <div id="leaderboard-modal" class="modal-overlay hidden">
     <div class="modal-box">
       <h2 class="modal-title">🏆 全服排行榜 · 全图鉴竞速</h2>
-      <p class="modal-text">以「从创建角色到集齐 17 个结局」的用时排名，计时由服务器进行，无法作弊。</p>
+      <p class="modal-text">以「从创建角色到集齐 17 个结局」的用时排名，计时由服务器进行，无法作弊。用时不足 1 分钟的成绩视为脚本，不计入榜单。</p>
       <div id="leaderboard-list" class="leaderboard-list">
         <!-- 由 JS 渲染 -->
       </div>
@@ -245,6 +246,18 @@
       <div class="modal-actions">
         <button id="continue-restart" class="modal-btn modal-btn-ghost">🔄 重新开始</button>
         <button id="continue-yes" class="modal-btn">▶ 继续进度</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 删除存档确认弹窗（存档大厅） -->
+  <div id="delete-save-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">删除存档</h2>
+      <p id="delete-save-text" class="modal-text">确定要删除这个角色吗？该进度将无法恢复。</p>
+      <div class="modal-actions">
+        <button id="delete-save-cancel" class="modal-btn modal-btn-ghost">取消</button>
+        <button id="delete-save-confirm" class="modal-btn modal-btn-danger">🗑 确认删除</button>
       </div>
     </div>
   </div>

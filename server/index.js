@@ -236,21 +236,47 @@ app.post('/api/saves/update', async function (req, res) {
 // ============ 6. 排行榜（只看已集齐存档，按用户最佳成绩升序，每人只保留最快的一个存档） ============
 app.get('/api/leaderboard', async function (req, res) {
   try {
+    // 防刷榜门槛：机器/脚本可在数百毫秒内"真实"跑完全流程，低于该用时的成绩不计入榜单
+    const SPEEDRUN_MIN_MS = 60000; // 1 分钟
     const rows = await all(
       'SELECT u.username, s.character_name, s.total_duration AS best_time ' +
       'FROM users u ' +
       'JOIN saves s ON s.user_id = u.id AND s.is_completed = 1 ' +
       'WHERE u.best_speedrun_time IS NOT NULL ' +
+      'AND s.total_duration >= ? ' +
       'AND s.total_duration = (' +
       '  SELECT MIN(s2.total_duration) FROM saves s2 ' +
-      '  WHERE s2.user_id = u.id AND s2.is_completed = 1' +
+      '  WHERE s2.user_id = u.id AND s2.is_completed = 1 AND s2.total_duration >= ?' +
       ') ' +
-      'ORDER BY u.best_speedrun_time ASC, u.id ASC'
+      'ORDER BY u.best_speedrun_time ASC, u.id ASC',
+      [SPEEDRUN_MIN_MS, SPEEDRUN_MIN_MS]
     );
 
     res.json({ success: true, leaderboard: rows });
   } catch (err) {
     console.error('[leaderboard]', err.message);
+    res.status(500).json({ success: false, message: '服务器错误' });
+  }
+});
+
+// ============ 7. 删除存档（归属校验防越权） ============
+app.post('/api/saves/delete', async function (req, res) {
+  try {
+    const { userId, saveId } = req.body || {};
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ success: false, message: 'userId 不合法' });
+    }
+    if (!Number.isInteger(saveId) || saveId <= 0) {
+      return res.status(400).json({ success: false, message: 'saveId 不合法' });
+    }
+    const result = await run('DELETE FROM saves WHERE id = ? AND user_id = ?', [saveId, userId]);
+    if (result.changes === 0) {
+      return res.status(403).json({ success: false, message: '存档不存在或无权删除' });
+    }
+    console.log('[saves:delete] 用户 ' + userId + ' 删除存档 #' + saveId);
+    res.json({ success: true, deleted: saveId });
+  } catch (err) {
+    console.error('[saves:delete]', err.message);
     res.status(500).json({ success: false, message: '服务器错误' });
   }
 });

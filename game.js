@@ -1334,6 +1334,11 @@ const continueModalEl = document.getElementById('continue-modal');  // 继续/�
 const continueTextEl = document.getElementById('continue-modal-text');
 const continueYesEl = document.getElementById('continue-yes');
 const continueRestartEl = document.getElementById('continue-restart');
+const menuGalleryBtnEl = document.getElementById('menu-gallery-btn');   // 📖 查看结局图鉴（折叠菜单内）
+const deleteSaveModalEl = document.getElementById('delete-save-modal'); // 删除存档确认弹窗
+const deleteSaveTextEl = document.getElementById('delete-save-text');
+const deleteSaveConfirmEl = document.getElementById('delete-save-confirm');
+const deleteSaveCancelEl = document.getElementById('delete-save-cancel');
 
 let cloudUser = null;   // 已登录用户 { userId, username }
 let currentSave = null; // 当前进入的云端存档 { id, character_name }
@@ -1444,6 +1449,9 @@ function updateHeaderAuthButtons() {
 // 与 syncCloudSave 的区别：本函数返回 Promise，可确保保存成功后再切换界面。
 function forceSyncCloudSave() {
   if (!currentSave) return Promise.resolve(false);
+  try {
+    if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; } // 取消挂起的防抖，避免重复上报
+  } catch (e) { /* 忽略 */ }
   return apiFetch('/api/saves/update', {
     method: 'POST',
     body: JSON.stringify({
@@ -1509,7 +1517,7 @@ function refreshLobby(doneTip) {
   });
 }
 
-// 存档卡片：角色名 + 进度标签 + 进入按钮（DOM 构建防注入）
+// 存档卡片：角色名 + 进度标签 + 进入/删除按钮（DOM 构建防注入）
 function buildSaveCard(save) {
   const card = document.createElement('div');
   card.className = 'save-card';
@@ -1527,6 +1535,9 @@ function buildSaveCard(save) {
   meta.appendChild(tag);
   card.appendChild(meta);
 
+  const actions = document.createElement('div');
+  actions.className = 'save-card-actions';
+
   const btn = document.createElement('button');
   btn.className = 'save-card-btn';
   btn.textContent = '进 入';
@@ -1534,7 +1545,19 @@ function buildSaveCard(save) {
     playClickSound();
     enterSave(save);
   });
-  card.appendChild(btn);
+  actions.appendChild(btn);
+
+  const del = document.createElement('button');
+  del.className = 'save-card-delete';
+  del.textContent = '🗑';
+  del.title = '删除存档「' + save.character_name + '」';
+  del.addEventListener('click', function () {
+    playClickSound();
+    requestDeleteSave(save);
+  });
+  actions.appendChild(del);
+
+  card.appendChild(actions);
   return card;
 }
 
@@ -1713,7 +1736,23 @@ function resetGameStateToNew() {
 
 // ---------- 云端同步：每次本地存档时静默上报（含集齐判定，供排行榜计使用） ----------
 
+// 云同步防抖：连续的状态变化只合并为最后一次上报（CONFIG.CLOUD_SYNC_DEBOUNCE_MS 延迟），
+// 返回大厅/退出登录等关键节点由 forceSyncCloudSave 立即 flush，玩家完全无感知
+let cloudSyncTimer = null;
+
 function syncCloudSave() {
+  if (!currentSave) return;
+  try {
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(flushCloudSave, CONFIG.CLOUD_SYNC_DEBOUNCE_MS);
+  } catch (e) { /* 忽略 */ }
+}
+
+// 立即上传当前状态（取消挂起的防抖定时器，发射后不管）
+function flushCloudSave() {
+  try {
+    if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+  } catch (e) { /* 忽略 */ }
   if (!currentSave) return;
   try {
     fetch(CONFIG.API_BASE + '/api/saves/update', {
@@ -1823,6 +1862,55 @@ soundBtnEl.addEventListener('click', function () {
 });
 continueYesEl.addEventListener('click', function () { playClickSound(); continueSavedGame(); });
 continueRestartEl.addEventListener('click', function () { playClickSound(); restartSavedGame(); });
+
+// 📖 游戏内查看结局图鉴（折叠菜单内）：打开图鉴弹窗，不离开当前对局
+menuGalleryBtnEl.addEventListener('click', function () {
+  playClickSound();
+  gameMenuEl.classList.add('hidden');
+  renderGallery();
+  galleryModalEl.classList.remove('hidden');
+});
+
+// ---------- 删除存档（大厅） ----------
+let pendingDeleteSave = null; // 待确认删除的存档 { id, name }
+
+function requestDeleteSave(save) {
+  pendingDeleteSave = { id: save.id, name: save.character_name };
+  deleteSaveTextEl.textContent = '确定要删除角色「' + save.character_name + '」吗？该进度将无法恢复。';
+  deleteSaveModalEl.classList.remove('hidden');
+}
+
+deleteSaveCancelEl.addEventListener('click', function () {
+  playClickSound();
+  deleteSaveModalEl.classList.add('hidden');
+  pendingDeleteSave = null;
+});
+
+deleteSaveConfirmEl.addEventListener('click', function () {
+  playClickSound();
+  if (!pendingDeleteSave) { deleteSaveModalEl.classList.add('hidden'); return; }
+  const target = pendingDeleteSave;
+  pendingDeleteSave = null;
+  apiFetch('/api/saves/delete', {
+    method: 'POST',
+    body: JSON.stringify({ userId: cloudUser.userId, saveId: target.id })
+  }).then(function (res) {
+    deleteSaveModalEl.classList.add('hidden');
+    if (!res.ok || !res.data.success) {
+      lobbyTipEl.textContent = (res.data && res.data.message) || '删除存档失败';
+      return;
+    }
+    // 若删除的正是当前挂载的存档，清掉本地挂载与恢复键
+    if (currentSave && currentSave.id === target.id) {
+      currentSave = null;
+      try { localStorage.removeItem(CONFIG.CLOUD_SAVE_KEY); } catch (e) { /* 忽略 */ }
+    }
+    refreshLobby('已删除存档「' + target.name + '」。');
+  }).catch(function () {
+    deleteSaveModalEl.classList.add('hidden');
+    lobbyTipEl.textContent = '无法连接服务器，删除存档失败。';
+  });
+});
 createSaveConfirmEl.addEventListener('click', function () { playClickSound(); createSave(); });
 createSaveCancelEl.addEventListener('click', function () { createSaveModalEl.classList.add('hidden'); });
 createSaveInputEl.addEventListener('keydown', function (e) {

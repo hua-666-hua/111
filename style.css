@@ -909,7 +909,8 @@ body {
    点"新建角色/排行榜"看似无反应。提到大厅之上、登录层（900）之下 ---- */
 #create-save-modal,
 #leaderboard-modal,
-#continue-modal {
+#continue-modal,
+#delete-save-modal {
   z-index: 850;
 }
 
@@ -967,6 +968,42 @@ body {
 .menu-item:hover {
   background: var(--accent-soft);
   color: var(--accent-color);
+}
+
+/* ---- 存档卡片：进入 + 删除 按钮行 ---- */
+.save-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.save-card-actions .save-card-btn {
+  flex: 1;
+  align-self: auto;
+}
+.save-card-delete {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.save-card-delete:hover {
+  color: #e05a5a;
+  border-color: #e05a5a;
+  background: rgba(224, 90, 90, 0.08);
+}
+
+/* 危险操作按钮（删除确认弹窗用） */
+.modal-btn-danger {
+  color: #fff;
+  background: #e05a5a;
+  border-color: #e05a5a;
+}
+.modal-btn-danger:hover {
+  background: #c94a4a;
 }
 
 /* ============ 移动端自适应（≤768px：手机 / 竖屏平板） ============ */

@@ -96,5 +96,9 @@ const CONFIG = {
     PATTERN: /^[A-Za-z0-9]+$/, // 只允许数字和字母
     MIN: 6,                    // 最短长度
     MAX: 30                    // 最长长度（与 index.html 登录框 maxlength 一致）
-  }
+  },
+
+  // 云同步与排行榜（前端展示与后端校验保持一致，改动需两边同步）
+  CLOUD_SYNC_DEBOUNCE_MS: 2000, // 云同步防抖：状态变化后延迟合并上报，返回大厅/退出时强制 flush
+  SPEEDRUN_MIN_MS: 60000        // 排行榜最低用时门槛：低于 1 分钟视为脚本成绩不计入榜单
 };
