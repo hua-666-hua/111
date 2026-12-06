@@ -236,20 +236,16 @@ app.post('/api/saves/update', async function (req, res) {
 // ============ 6. 排行榜（只看已集齐存档，按用户最佳成绩升序，每人只保留最快的一个存档） ============
 app.get('/api/leaderboard', async function (req, res) {
   try {
-    // 防刷榜门槛：机器/脚本可在数百毫秒内"真实"跑完全流程，低于该用时的成绩不计入榜单
-    const SPEEDRUN_MIN_MS = 60000; // 1 分钟
     const rows = await all(
       'SELECT u.username, s.character_name, s.total_duration AS best_time ' +
       'FROM users u ' +
       'JOIN saves s ON s.user_id = u.id AND s.is_completed = 1 ' +
       'WHERE u.best_speedrun_time IS NOT NULL ' +
-      'AND s.total_duration >= ? ' +
       'AND s.total_duration = (' +
       '  SELECT MIN(s2.total_duration) FROM saves s2 ' +
-      '  WHERE s2.user_id = u.id AND s2.is_completed = 1 AND s2.total_duration >= ?' +
+      '  WHERE s2.user_id = u.id AND s2.is_completed = 1' +
       ') ' +
-      'ORDER BY u.best_speedrun_time ASC, u.id ASC',
-      [SPEEDRUN_MIN_MS, SPEEDRUN_MIN_MS]
+      'ORDER BY u.best_speedrun_time ASC, u.id ASC'
     );
 
     res.json({ success: true, leaderboard: rows });
