@@ -84,5 +84,17 @@ const CONFIG = {
   STORAGE_KEY: 'univ-life-save', // 核心状态存档
   UNLOCK_ENDINGS_KEY: 'unlockedEndings', // 结局图鉴：已收集结局名数组（跨局持久）
   FIRST_COMPLETED_KEY: 'firstCompletedAt', // 首次集齐全结局的时间戳（毫秒，后端排行榜用）
-  COLLECTION_STARTED_KEY: 'collectionStartedAt' // 首次解锁任意结局的时间戳（毫秒），用于计算集齐用时
+  COLLECTION_STARTED_KEY: 'collectionStartedAt', // 首次解锁任意结局的时间戳（毫秒），用于计算集齐用时
+
+  // 云端后端（server/index.js）相关常量
+  API_BASE: 'http://localhost:3000', // 后端服务地址
+  CLOUD_USER_KEY: 'cloudUser',       // localStorage：已登录用户 { userId, username }
+  CLOUD_SAVE_KEY: 'cloudSaveId',     // localStorage：当前进入的云端存档 id
+
+  // 账号密码规则（前端注册校验与后端 /api/register 校验保持一致，改动需两边同步）
+  PASSWORD_RULE: {
+    PATTERN: /^[A-Za-z0-9]+$/, // 只允许数字和字母
+    MIN: 6,                    // 最短长度
+    MAX: 30                    // 最长长度（与 index.html 登录框 maxlength 一致）
+  }
 };

@@ -202,6 +202,7 @@ function saveState() {
   try {
     localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(gameState));
   } catch (e) { /* 写入失败不影响游戏进行 */ }
+  syncCloudSave(); // 已进入云端存档时，静默把最新状态同步到服务器
 }
 
 function loadState() {
@@ -859,13 +860,15 @@ function unlockEndings(names) {
 
 // 毫秒时长转可读文案：天/小时/分钟
 function formatDuration(ms) {
+  if (ms < 1000) return ms + ' 毫秒'; // 不足 1 秒直接显示毫秒（如脚本竞速 159ms，避免显示成"0分钟 0秒"）
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const days = Math.floor(totalSec / 86400);
   const hours = Math.floor((totalSec % 86400) / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
   if (days > 0) return days + ' 天 ' + hours + ' 小时 ' + mins + ' 分钟';
   if (hours > 0) return hours + ' 小时 ' + mins + ' 分钟';
-  return mins + ' 分钟 ' + (totalSec % 60) + ' 秒';
+  if (mins > 0) return mins + ' 分钟 ' + (totalSec % 60) + ' 秒';
+  return (ms / 1000).toFixed(1) + ' 秒'; // 不足 1 分钟保留一位小数（如 12.3 秒）
 }
 
 function findEndingByName(name) {
@@ -1273,25 +1276,581 @@ Object.keys(GOALS).forEach(function (goalId) {
   });
 });
 
-loadState();
-if (gameState.stage === 'story' && findStoryEvent(gameState.storyQueue[0])) {
-  // 续玩：恢复到中断的剧情事件
-  startScreenEl.classList.add('hidden');
-  showStoryEvent();
-} else if (gameState.stage === 'playing') {
-  // 续玩：行动点分配阶段（含挂起的随机事件）；行动点耗尽则回到结算弹窗
-  startScreenEl.classList.add('hidden');
-  renderState();
-  if (gameState.actionPoints <= 0) {
-    openSettleModal();
+// 恢复游戏画面：本地启动续玩与云端存档进入共用（stage 决定恢复到剧情/行动/结局/开始）
+function resumeGameUI() {
+  if (gameState.stage === 'story' && findStoryEvent(gameState.storyQueue[0])) {
+    // 续玩：恢复到中断的剧情事件
+    startScreenEl.classList.add('hidden');
+    showStoryEvent();
+  } else if (gameState.stage === 'playing') {
+    // 续玩：行动点分配阶段（含挂起的随机事件）；行动点耗尽则回到结算弹窗
+    startScreenEl.classList.add('hidden');
+    renderState();
+    if (gameState.actionPoints <= 0) {
+      openSettleModal();
+    } else {
+      renderChoices();
+    }
+  } else if (gameState.stage === 'ended' && findEnding(gameState.endingId)) {
+    // 续玩：恢复结局画面
+    startScreenEl.classList.add('hidden');
+    showEnding(gameState.endingId);
   } else {
-    renderChoices();
+    gameState.stage = 'start';
+    renderState();
+    startScreenEl.classList.remove('hidden');
   }
-} else if (gameState.stage === 'ended' && findEnding(gameState.endingId)) {
-  // 续玩：恢复结局画面
-  startScreenEl.classList.add('hidden');
-  showEnding(gameState.endingId);
-} else {
-  gameState.stage = 'start';
-  renderState();
 }
+
+// ============ 云端账号 & 存档大厅（对接 server/index.js） ============
+// 模块1：登录/注册全屏遮罩；模块2：存档大厅。
+// 约定：未登录绝不显示游戏主界面（登录遮罩 z-index 最高且不透明）。
+
+const loginScreenEl = document.getElementById('login-screen');
+const lobbyScreenEl = document.getElementById('lobby-screen');
+const loginUsernameEl = document.getElementById('login-username');
+const loginPasswordEl = document.getElementById('login-password');
+const loginErrorEl = document.getElementById('login-error');
+const loginBtnEl = document.getElementById('login-btn');
+const registerBtnEl = document.getElementById('register-btn');
+const lobbyUsernameEl = document.getElementById('lobby-username');
+const lobbyTipEl = document.getElementById('lobby-tip');
+const lobbyGridEl = document.getElementById('lobby-grid');
+const lobbyLeaderboardBtnEl = document.getElementById('lobby-leaderboard-btn');
+const lobbyLogoutBtnEl = document.getElementById('lobby-logout-btn');
+const createSaveModalEl = document.getElementById('create-save-modal');
+const createSaveInputEl = document.getElementById('create-save-input');
+const createSaveErrorEl = document.getElementById('create-save-error');
+const createSaveConfirmEl = document.getElementById('create-save-confirm');
+const createSaveCancelEl = document.getElementById('create-save-cancel');
+const leaderboardModalEl = document.getElementById('leaderboard-modal');
+const leaderboardListEl = document.getElementById('leaderboard-list');
+const leaderboardRefreshEl = document.getElementById('leaderboard-refresh');
+const leaderboardCloseEl = document.getElementById('leaderboard-close');
+const backLobbyBtnEl = document.getElementById('back-lobby-btn');   // 💾 保存并返回大厅（折叠菜单内）
+const menuBtnEl = document.getElementById('menu-btn');              // ☰ 折叠菜单按钮
+const gameMenuEl = document.getElementById('game-menu');            // 下拉菜单容器
+const continueModalEl = document.getElementById('continue-modal');  // 继续/重新开始弹窗
+const continueTextEl = document.getElementById('continue-modal-text');
+const continueYesEl = document.getElementById('continue-yes');
+const continueRestartEl = document.getElementById('continue-restart');
+
+let cloudUser = null;   // 已登录用户 { userId, username }
+let currentSave = null; // 当前进入的云端存档 { id, character_name }
+
+function showLoginError(message) {
+  loginErrorEl.textContent = message || '';
+  loginErrorEl.classList.toggle('hidden', !message);
+}
+
+// 统一的后端请求封装：返回 { ok, data }
+function apiFetch(path, options) {
+  return fetch(CONFIG.API_BASE + path, Object.assign({
+    headers: { 'Content-Type': 'application/json' }
+  }, options)).then(function (res) {
+    return res.json().then(function (data) {
+      return { ok: res.ok, data: data };
+    });
+  });
+}
+
+// ---------- 模块1：登录 / 注册 ----------
+
+function login() {
+  const username = loginUsernameEl.value.trim();
+  const password = loginPasswordEl.value;
+  if (!username || !password) {
+    showLoginError('请输入账号和密码');
+    return;
+  }
+  showLoginError('');
+  apiFetch('/api/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: username, password: password })
+  }).then(function (res) {
+    if (res.ok && res.data.success) {
+      afterLoginSuccess(res.data.userId, res.data.username);
+    } else {
+      showLoginError((res.data && res.data.message) || '登录失败');
+    }
+  }).catch(function () {
+    showLoginError('无法连接服务器，请先启动后端：cd server 后执行 node index.js');
+  });
+}
+
+function register() {
+  const username = loginUsernameEl.value.trim();
+  const password = loginPasswordEl.value;
+  if (!username || !password) {
+    showLoginError('注册也需要填写账号和密码');
+    return;
+  }
+  // 密码规则校验（规则常量在 config.js PASSWORD_RULE；后端 /api/register 有同样的拦截）
+  const rule = CONFIG.PASSWORD_RULE;
+  if (password.length < rule.MIN || password.length > rule.MAX || !rule.PATTERN.test(password)) {
+    showLoginError('密码须为 ' + rule.MIN + '~' + rule.MAX + ' 位、只含数字和字母');
+    return;
+  }
+  showLoginError('');
+  apiFetch('/api/register', {
+    method: 'POST',
+    body: JSON.stringify({ username: username, password: password })
+  }).then(function (res) {
+    if (res.ok && res.data.success) {
+      // 注册成功即自动登录
+      afterLoginSuccess(res.data.userId, res.data.username);
+    } else {
+      showLoginError((res.data && res.data.message) || '注册失败');
+    }
+  }).catch(function () {
+    showLoginError('无法连接服务器，请先启动后端：cd server 后执行 node index.js');
+  });
+}
+
+function afterLoginSuccess(userId, username) {
+  cloudUser = { userId: userId, username: username };
+  try {
+    localStorage.setItem(CONFIG.CLOUD_USER_KEY, JSON.stringify(cloudUser));
+  } catch (e) { /* 本地记录失败不影响登录态 */ }
+  loginScreenEl.classList.add('hidden');
+  updateHeaderAuthButtons();
+  openLobby();
+}
+
+function logout() {
+  cloudUser = null;
+  currentSave = null;
+  try {
+    localStorage.removeItem(CONFIG.CLOUD_USER_KEY);
+    localStorage.removeItem(CONFIG.CLOUD_SAVE_KEY);
+  } catch (e) { /* 忽略 */ }
+  lobbyScreenEl.classList.add('hidden');
+  leaderboardModalEl.classList.add('hidden');
+  updateHeaderAuthButtons();
+  loginPasswordEl.value = ''; // 保留账号方便下次登录，只清空密码
+  loginScreenEl.classList.remove('hidden'); // 退出后回到登录遮罩，绝不露出游戏主界面
+}
+
+// 头部 ☰ 菜单按钮：登录后显示，未登录隐藏（退出登录只在存档大厅，游戏内菜单不含）
+function updateHeaderAuthButtons() {
+  const loggedIn = !!cloudUser;
+  menuBtnEl.classList.toggle('hidden', !loggedIn);
+  gameMenuEl.classList.add('hidden');
+}
+
+// ---------- 游戏内退出入口：强制保存 + 返回大厅 / 退出登录 ----------
+
+// 强制把当前 gameState 保存到云端（等待服务器响应）；未进入云端存档时直接跳过。
+// 与 syncCloudSave 的区别：本函数返回 Promise，可确保保存成功后再切换界面。
+function forceSyncCloudSave() {
+  if (!currentSave) return Promise.resolve(false);
+  return apiFetch('/api/saves/update', {
+    method: 'POST',
+    body: JSON.stringify({
+      saveId: currentSave.id,
+      game_state: JSON.stringify(gameState),
+      is_all_endings_unlocked: getUnlockedEndings().length >= ENDINGS.length
+    })
+  }).then(function () { return true; }).catch(function () { return false; });
+}
+
+// 💾 保存并返回大厅：先强制保存 → 再切到大厅并刷新卡片列表（折叠菜单内触发）
+function backToLobby() {
+  gameMenuEl.classList.add('hidden');
+  playClickSound();
+  saveState(); // 本地持久化（内部也会触发一次静默云同步）
+  forceSyncCloudSave().then(function (saved) {
+    currentSave = null;
+    try { localStorage.removeItem(CONFIG.CLOUD_SAVE_KEY); } catch (e) { /* 忽略 */ }
+    openLobby(saved
+      ? '进度已保存到云端，选择一个人生继续，或创建新的角色。'
+      : '已返回大厅（云端保存失败，下次进入该存档会读取服务器最近一次的进度）。');
+  });
+}
+
+// 🚪 游戏内退出登录：先强制保存 → 清登录态 → 回登录界面
+function logoutFromGame() {
+  playClickSound();
+  saveState();
+  forceSyncCloudSave().then(function () {
+    logout();
+  });
+}
+
+// ---------- 模块2：存档大厅 ----------
+
+function openLobby(doneTip) {
+  lobbyUsernameEl.textContent = cloudUser ? cloudUser.username : '';
+  lobbyScreenEl.classList.remove('hidden');
+  refreshLobby(doneTip);
+}
+
+// doneTip：可选。刷新成功后优先显示的提示（如"进度已保存到云端"），避免被默认文案覆盖
+function refreshLobby(doneTip) {
+  lobbyTipEl.textContent = '正在读取云端存档…';
+  lobbyGridEl.innerHTML = '';
+  apiFetch('/api/saves/' + cloudUser.userId).then(function (res) {
+    if (!res.ok || !res.data.success) {
+      lobbyTipEl.textContent = (res.data && res.data.message) || '读取存档失败';
+      return;
+    }
+    const saves = res.data.saves || [];
+    lobbyTipEl.textContent = doneTip || (saves.length > 0
+      ? '选择一个人生继续，或创建新的角色。'
+      : '还没有存档，创建你的第一个角色吧。');
+    saves.forEach(function (save) {
+      lobbyGridEl.appendChild(buildSaveCard(save));
+    });
+    if (saves.length < 10) {
+      lobbyGridEl.appendChild(buildNewSaveCard());
+    }
+  }).catch(function () {
+    lobbyTipEl.textContent = '无法连接服务器，请确认后端已启动（node server/index.js）。';
+  });
+}
+
+// 存档卡片：角色名 + 进度标签 + 进入按钮（DOM 构建防注入）
+function buildSaveCard(save) {
+  const card = document.createElement('div');
+  card.className = 'save-card';
+
+  const name = document.createElement('h3');
+  name.className = 'save-card-name';
+  name.textContent = save.character_name;
+  card.appendChild(name);
+
+  const meta = document.createElement('div');
+  meta.className = 'save-card-meta';
+  const tag = document.createElement('span');
+  tag.className = 'save-tag ' + (save.is_completed ? 'done' : 'progress');
+  tag.textContent = save.is_completed ? '🏆 已集齐全图鉴' : '⏳ 人生进行中';
+  meta.appendChild(tag);
+  card.appendChild(meta);
+
+  const btn = document.createElement('button');
+  btn.className = 'save-card-btn';
+  btn.textContent = '进 入';
+  btn.addEventListener('click', function () {
+    playClickSound();
+    enterSave(save);
+  });
+  card.appendChild(btn);
+  return card;
+}
+
+// "新建角色"虚线卡片
+function buildNewSaveCard() {
+  const card = document.createElement('div');
+  card.className = 'save-card save-card-new';
+  const icon = document.createElement('div');
+  icon.className = 'save-card-new-icon';
+  icon.textContent = '＋';
+  card.appendChild(icon);
+  const text = document.createElement('p');
+  text.className = 'save-card-new-text';
+  text.textContent = '新建角色';
+  card.appendChild(text);
+  card.addEventListener('click', function () {
+    playClickSound();
+    createSaveInputEl.value = '';
+    createSaveErrorEl.classList.add('hidden');
+    createSaveModalEl.classList.remove('hidden');
+    createSaveInputEl.focus();
+  });
+  return card;
+}
+
+function createSave() {
+  const name = createSaveInputEl.value.trim();
+  if (!name) {
+    createSaveErrorEl.classList.remove('hidden');
+    createSaveInputEl.focus();
+    return;
+  }
+  createSaveConfirmEl.disabled = true;
+  apiFetch('/api/saves', {
+    method: 'POST',
+    body: JSON.stringify({ userId: cloudUser.userId, character_name: name })
+  }).then(function (res) {
+    createSaveConfirmEl.disabled = false;
+    if (res.ok && res.data.success) {
+      createSaveModalEl.classList.add('hidden');
+      refreshLobby();
+    } else {
+      lobbyTipEl.textContent = (res.data && res.data.message) || '创建失败';
+      createSaveModalEl.classList.add('hidden');
+    }
+  }).catch(function () {
+    createSaveConfirmEl.disabled = false;
+    createSaveModalEl.classList.add('hidden');
+    lobbyTipEl.textContent = '无法连接服务器，创建失败。';
+  });
+}
+
+// 进入存档：先拉取 game_state 判断有无进度——
+// 有进度 → 弹出"继续进度 / 重新开始"询问；无进度 → 直接以全新状态进入
+let pendingEnterSave = null; // 已拉取、待玩家选择"继续/重新开始"的存档 { save, rawState }
+
+function enterSave(save) {
+  lobbyTipEl.textContent = '正在进入「' + save.character_name + '」…';
+  apiFetch('/api/saves/' + cloudUser.userId + '/' + save.id).then(function (res) {
+    if (!res.ok || !res.data.success) {
+      lobbyTipEl.textContent = (res.data && res.data.message) || '进入存档失败';
+      return;
+    }
+    const rawState = res.data.save.game_state;
+    let savedState = null;
+    if (rawState && rawState !== '{}') {
+      try {
+        const parsed = JSON.parse(rawState);
+        if (parsed && (parsed.stage === 'story' || parsed.stage === 'playing' ||
+            parsed.stage === 'ended' || parsed.stage === 'start')) {
+          savedState = parsed;
+        }
+      } catch (e) { /* 解析失败按新档处理 */ }
+    }
+    const hasProgress = savedState && savedState.stage !== 'start';
+
+    if (hasProgress) {
+      // 有进度：先询问，再决定继续还是覆盖
+      pendingEnterSave = { save: save, rawState: rawState };
+      continueTextEl.textContent = '「' + save.character_name + '」已推进到 ' +
+        getSemesterName(savedState.semester) +
+        (savedState.stage === 'ended' ? '（已结局）' : '') +
+        '。要继续上次的进度，还是重新开始（覆盖原档）？';
+      continueModalEl.classList.remove('hidden');
+      return;
+    }
+    applySaveEntry(save, rawState);
+  }).catch(function () {
+    lobbyTipEl.textContent = '无法连接服务器，进入存档失败。';
+  });
+}
+
+// 真正进入存档：写入本地 → 隐藏大厅 → 按恢复逻辑显示游戏画面
+function applySaveEntry(save, rawState) {
+  currentSave = { id: save.id, character_name: save.character_name };
+  try {
+    localStorage.setItem(CONFIG.CLOUD_SAVE_KEY, String(save.id));
+  } catch (e) { /* 忽略 */ }
+
+  let restored = false;
+  if (rawState && rawState !== '{}') {
+    try {
+      const parsed = JSON.parse(rawState);
+      if (parsed && (parsed.stage === 'story' || parsed.stage === 'playing' ||
+          parsed.stage === 'ended' || parsed.stage === 'start')) {
+        localStorage.setItem(CONFIG.STORAGE_KEY, rawState);
+        loadState();
+        restored = true;
+      }
+    } catch (e) { /* 解析失败按新档处理 */ }
+  }
+  if (!restored) {
+    // 全新存档：清掉本地旧状态，回到开始界面
+    localStorage.removeItem(CONFIG.STORAGE_KEY);
+    gameState.stage = 'start';
+    renderState();
+  }
+  lobbyScreenEl.classList.add('hidden');
+  resumeGameUI();
+}
+
+// 【继续进度】：加载服务器上的 game_state 正常进入
+function continueSavedGame() {
+  continueModalEl.classList.add('hidden');
+  if (!pendingEnterSave) return;
+  const entry = pendingEnterSave;
+  pendingEnterSave = null;
+  applySaveEntry(entry.save, entry.rawState);
+}
+
+// 【重新开始】：重置为全新状态并立即云同步覆盖原档，再进入开始界面
+function restartSavedGame() {
+  continueModalEl.classList.add('hidden');
+  if (!pendingEnterSave) return;
+  const save = pendingEnterSave.save;
+  pendingEnterSave = null;
+  resetGameStateToNew();
+  try {
+    localStorage.removeItem(CONFIG.STORAGE_KEY);
+    localStorage.setItem(CONFIG.CLOUD_SAVE_KEY, String(save.id));
+  } catch (e) { /* 忽略 */ }
+  currentSave = { id: save.id, character_name: save.character_name };
+  saveState(); // 本地持久化 + 云同步：全新的空档立即覆盖服务器上的旧进度
+  lobbyScreenEl.classList.add('hidden');
+  resumeGameUI();
+}
+
+// 把 gameState 恢复为初始值（与脚本加载时的声明初始化保持一致）
+function resetGameStateToNew() {
+  gameState.stage = 'start';
+  gameState.semester = CONFIG.SEMESTER_INITIAL;
+  gameState.actionPoints = CONFIG.ACTION_POINTS_PER_SEMESTER;
+  gameState.storyQueue = [];
+  gameState.pendingRandom = null;
+  gameState.currentEventText = null;
+  gameState.lastResultText = null;
+  gameState.endingId = null;
+  gameState.startup = CONFIG.STARTUP_INITIAL;
+  gameState.dating = false;
+  gameState.loveTarget = null;
+  gameState.gender = null;
+  gameState.tags = [];
+  gameState.goal = null;
+  gameState.name = CONFIG.DEFAULT_PLAYER_NAME;
+  CONFIG.ATTRS.forEach(function (attr) {
+    gameState[attr.key] = attr.initial;
+  });
+  Object.keys(NPCS).forEach(function (key) {
+    gameState.npc[key] = NPCS[key].initial;
+  });
+  CONFIG.TRAIT_DIMS.forEach(function (pair) {
+    gameState.traits[pair.first.key] = 0;
+    gameState.traits[pair.second.key] = 0;
+  });
+}
+
+// ---------- 云端同步：每次本地存档时静默上报（含集齐判定，供排行榜计使用） ----------
+
+function syncCloudSave() {
+  if (!currentSave) return;
+  try {
+    fetch(CONFIG.API_BASE + '/api/saves/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        saveId: currentSave.id,
+        userId: cloudUser ? cloudUser.userId : null, // 归属校验：后端按 id + user_id 双条件防越权
+        game_state: JSON.stringify(gameState),
+        is_all_endings_unlocked: getUnlockedEndings().length >= ENDINGS.length
+      })
+    }).catch(function () { /* 同步失败不打断游戏 */ });
+  } catch (e) { /* 忽略 */ }
+}
+
+// ---------- 全服排行榜 ----------
+
+function renderLeaderboard() {
+  leaderboardListEl.innerHTML = '';
+  const loading = document.createElement('p');
+  loading.className = 'lb-empty';
+  loading.textContent = '正在读取排行榜…';
+  leaderboardListEl.appendChild(loading);
+
+  apiFetch('/api/leaderboard').then(function (res) {
+    leaderboardListEl.innerHTML = '';
+    if (!res.ok || !res.data.success) {
+      const fail = document.createElement('p');
+      fail.className = 'lb-empty';
+      fail.textContent = (res.data && res.data.message) || '读取排行榜失败';
+      leaderboardListEl.appendChild(fail);
+      return;
+    }
+    const rows = res.data.leaderboard || [];
+    if (rows.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'lb-empty';
+      empty.textContent = '还没有人集齐全图鉴，第一个竞速者就是你！';
+      leaderboardListEl.appendChild(empty);
+      return;
+    }
+    rows.forEach(function (row, index) {
+      const item = document.createElement('div');
+      item.className = 'lb-row' + (index < 3 ? ' top' + (index + 1) : '');
+
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : (index + 1);
+      item.appendChild(rank);
+
+      const name = document.createElement('span');
+      name.className = 'lb-name';
+      name.textContent = row.username;
+      item.appendChild(name);
+
+      const char = document.createElement('span');
+      char.className = 'lb-char';
+      char.textContent = '角色：' + row.character_name;
+      item.appendChild(char);
+
+      const time = document.createElement('span');
+      time.className = 'lb-time';
+      time.textContent = formatDuration(row.best_time);
+      item.appendChild(time);
+
+      leaderboardListEl.appendChild(item);
+    });
+  }).catch(function () {
+    leaderboardListEl.innerHTML = '';
+    const fail = document.createElement('p');
+    fail.className = 'lb-empty';
+    fail.textContent = '无法连接服务器。';
+    leaderboardListEl.appendChild(fail);
+  });
+}
+
+function showLeaderboard() {
+  leaderboardModalEl.classList.remove('hidden');
+  renderLeaderboard();
+}
+
+// ---------- 事件绑定与启动门禁 ----------
+
+loginBtnEl.addEventListener('click', function () { playClickSound(); login(); });
+registerBtnEl.addEventListener('click', function () { playClickSound(); register(); });
+loginPasswordEl.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') login();
+});
+lobbyLeaderboardBtnEl.addEventListener('click', function () { playClickSound(); showLeaderboard(); });
+backLobbyBtnEl.addEventListener('click', backToLobby);
+lobbyLogoutBtnEl.addEventListener('click', logoutFromGame); // 退出登录只在存档大厅：先保存再退出（无云端存档时保存自动跳过）
+
+// ☰ 折叠菜单：点击切换展开/收起；点击菜单外区域自动收起
+menuBtnEl.addEventListener('click', function (e) {
+  playClickSound();
+  e.stopPropagation();
+  gameMenuEl.classList.toggle('hidden');
+});
+document.addEventListener('click', function (e) {
+  if (gameMenuEl.classList.contains('hidden')) return;
+  if (gameMenuEl.contains(e.target) || menuBtnEl.contains(e.target)) return;
+  gameMenuEl.classList.add('hidden');
+});
+// 菜单内点击音效开关后自动收起（音效本身的切换逻辑由引擎模块的监听处理）
+soundBtnEl.addEventListener('click', function () {
+  gameMenuEl.classList.add('hidden');
+});
+continueYesEl.addEventListener('click', function () { playClickSound(); continueSavedGame(); });
+continueRestartEl.addEventListener('click', function () { playClickSound(); restartSavedGame(); });
+createSaveConfirmEl.addEventListener('click', function () { playClickSound(); createSave(); });
+createSaveCancelEl.addEventListener('click', function () { createSaveModalEl.classList.add('hidden'); });
+createSaveInputEl.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { playClickSound(); createSave(); }
+});
+leaderboardRefreshEl.addEventListener('click', function () { playClickSound(); renderLeaderboard(); });
+leaderboardCloseEl.addEventListener('click', function () { leaderboardModalEl.classList.add('hidden'); });
+
+// 启动：恢复本地状态并渲染游戏画面。
+// 注意：必须放在云端模块（loginScreenEl/currentSave 等 const/let 声明）之后——
+// loadState 内部会调用 saveState → syncCloudSave 访问 currentSave，提前执行会触发 TDZ 报错导致整个脚本崩溃
+loadState();
+resumeGameUI();
+
+// 启动门禁：有登录态 → 直接进大厅；没有 → 显示登录遮罩（盖住游戏主界面）
+(function initCloudGate() {
+  try {
+    cloudUser = JSON.parse(localStorage.getItem(CONFIG.CLOUD_USER_KEY) || 'null');
+  } catch (e) {
+    cloudUser = null;
+  }
+  if (!cloudUser || !cloudUser.userId) cloudUser = null;
+  updateHeaderAuthButtons(); // 登录态决定头部"保存并返回大厅/退出登录"按钮的显隐
+  if (cloudUser) {
+    loginScreenEl.classList.add('hidden');
+    openLobby();
+  } else {
+    loginScreenEl.classList.remove('hidden');
+    lobbyScreenEl.classList.add('hidden');
+  }
+})();

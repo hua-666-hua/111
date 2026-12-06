@@ -1,6 +1,10 @@
 # 依赖目录
 node_modules/
 
+# 服务器数据库（含用户密码哈希，严禁入库）
+server/game.db
+*.db
+
 # 编辑器/工具目录
 .trae/
 .trae-html-share-packages/

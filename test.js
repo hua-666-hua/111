@@ -67,7 +67,9 @@ const sandbox = {
       if (!elementCache[id]) elementCache[id] = makeElement();
       return elementCache[id];
     },
-    createElement: function () { return makeElement(); }
+    createElement: function () { return makeElement(); },
+    addEventListener: function () {},     // 桩：游戏内菜单的"点击外部收起"监听（沙箱无需触发）
+    removeEventListener: function () {}
   },
   localStorage: localStorageStub,
   window: {},

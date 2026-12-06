@@ -8,12 +8,56 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- ============ 模块1：登录/注册全屏遮罩（z-index 最高，未登录绝不显示主界面） ============ -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-box">
+      <h1 class="login-title">大学人生模拟器</h1>
+      <p class="login-sub">云端存档 · 全图鉴竞速 · 登录后开始你的人生</p>
+      <div class="login-form">
+        <input id="login-username" class="login-input" type="text" maxlength="20" placeholder="账号" autocomplete="username" />
+        <input id="login-password" class="login-input" type="password" maxlength="30" placeholder="密码" autocomplete="current-password" />
+        <p id="login-error" class="login-error hidden"></p>
+        <div class="login-actions">
+          <button id="login-btn" class="login-btn">登 录</button>
+          <button id="register-btn" class="login-btn login-btn-ghost">注 册</button>
+        </div>
+        <p class="login-hint">注册即自动登录 · 存档保存在云端，换浏览器也能续玩</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 模块2：存档大厅（登录后进入，未开始游戏前显示） ============ -->
+  <div id="lobby-screen" class="lobby-screen hidden">
+    <div class="lobby-inner">
+      <header class="lobby-header">
+        <div class="lobby-brand">
+          <h2 class="lobby-title">存档大厅</h2>
+          <p class="lobby-user">当前玩家：<span id="lobby-username"></span></p>
+        </div>
+        <div class="lobby-header-btns">
+          <button id="lobby-leaderboard-btn" class="lobby-ghost-btn">🏆 查看全服排行榜</button>
+          <button id="lobby-logout-btn" class="lobby-ghost-btn lobby-logout">退出登录</button>
+        </div>
+      </header>
+      <p id="lobby-tip" class="lobby-tip">选择一个人生开始，或创建新的角色。</p>
+      <div id="lobby-grid" class="lobby-grid">
+        <!-- 存档卡片 / 新建角色卡片由 JS 渲染 -->
+      </div>
+    </div>
+  </div>
+
   <div class="game-container">
     <!-- 标题 + 右上角音效开关 -->
     <header class="game-header">
       <h1 class="game-title">大学人生模拟器</h1>
       <div class="header-controls">
-        <button id="sound-btn" class="header-btn">音效：开</button>
+        <div class="menu-wrap">
+          <button id="menu-btn" class="header-btn menu-btn hidden">☰</button>
+          <div id="game-menu" class="game-menu hidden">
+            <button id="back-lobby-btn" class="menu-item">💾 保存并返回大厅</button>
+            <button id="sound-btn" class="menu-item">音效：开</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -160,6 +204,47 @@
       <div id="gallery-grid" class="gallery-grid"></div>
       <div class="modal-actions">
         <button id="gallery-close" class="modal-btn modal-btn-ghost">关闭图鉴</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建角色弹窗（存档大厅） -->
+  <div id="create-save-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">创建新角色</h2>
+      <p class="modal-text">给这个新人生起个名字（最多 12 字）：</p>
+      <input id="create-save-input" class="name-input" type="text" maxlength="12" placeholder="角色名" />
+      <p id="create-save-error" class="modal-error hidden">角色名不能为空</p>
+      <div class="modal-actions">
+        <button id="create-save-cancel" class="modal-btn modal-btn-ghost">取消</button>
+        <button id="create-save-confirm" class="modal-btn">创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全服排行榜弹窗（存档大厅） -->
+  <div id="leaderboard-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">🏆 全服排行榜 · 全图鉴竞速</h2>
+      <p class="modal-text">以「从创建角色到集齐 17 个结局」的用时排名，计时由服务器进行，无法作弊。</p>
+      <div id="leaderboard-list" class="leaderboard-list">
+        <!-- 由 JS 渲染 -->
+      </div>
+      <div class="modal-actions">
+        <button id="leaderboard-refresh" class="modal-btn modal-btn-ghost">刷新</button>
+        <button id="leaderboard-close" class="modal-btn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 继续 / 重新开始 弹窗（进入已有进度的存档时） -->
+  <div id="continue-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">这个人生已有进度</h2>
+      <p id="continue-modal-text" class="modal-text">要继续上次的进度，还是重新开始？</p>
+      <div class="modal-actions">
+        <button id="continue-restart" class="modal-btn modal-btn-ghost">🔄 重新开始</button>
+        <button id="continue-yes" class="modal-btn">▶ 继续进度</button>
       </div>
     </div>
   </div>

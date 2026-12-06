@@ -45,10 +45,12 @@ body {
 /* ============ 标题与控制组 ============ */
 
 .game-header {
-  position: relative;
+  /* Flexbox 布局：标题居左、按钮居右，空间不足时按钮换行，绝不遮挡标题 */
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
 }
 
 .game-title {
@@ -59,12 +61,11 @@ body {
 }
 
 .header-controls {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
   display: flex;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .header-btn {
@@ -641,4 +642,408 @@ body {
   background: #f4f6f9;
   box-shadow: none;
   color: var(--text-dim);
+}
+
+/* ============================================================
+   云端账号模块：登录遮罩 / 存档大厅 / 排行榜
+   风格：现代扁平化 + 暗黑微光（悬疑质感）
+   ============================================================ */
+
+/* ---- 模块1：登录全屏遮罩（z-index 最高，盖住一切） ---- */
+.login-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 20% 10%, rgba(74, 144, 217, 0.18) 0%, transparent 55%),
+    radial-gradient(ellipse at 80% 90%, rgba(147, 112, 219, 0.14) 0%, transparent 50%),
+    linear-gradient(160deg, #10141f 0%, #1a2233 55%, #0c111c 100%);
+}
+.login-screen.hidden { display: none; }
+.login-box {
+  width: min(420px, 92vw);
+  padding: 42px 36px 32px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  backdrop-filter: blur(8px);
+  text-align: center;
+  animation: login-glow 3.2s ease-in-out infinite alternate;
+}
+@keyframes login-glow {
+  from { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 18px rgba(74, 144, 217, 0.10); }
+  to   { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 34px rgba(74, 144, 217, 0.22); }
+}
+.login-title {
+  margin: 0 0 6px;
+  font-size: 30px;
+  letter-spacing: 2px;
+  color: #eaf2ff;
+}
+.login-sub {
+  margin: 0 0 26px;
+  font-size: 13px;
+  color: #8fa3c8;
+}
+.login-form { text-align: left; }
+.login-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eaf2ff;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.login-input::placeholder { color: #5f708f; }
+.login-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.18);
+}
+.login-error {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #ff8a8a;
+  min-height: 18px;
+}
+.login-error.hidden { display: none; }
+.login-actions {
+  display: flex;
+  gap: 12px;
+}
+.login-btn {
+  flex: 1;
+  padding: 12px 0;
+  border-radius: 10px;
+  border: 1px solid var(--accent-color);
+  background: var(--accent-color);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+.login-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(74, 144, 217, 0.35);
+}
+.login-btn:active { transform: translateY(0); }
+.login-btn-ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #c6d4ee;
+}
+.login-btn-ghost:hover { box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); border-color: var(--accent-color); }
+.login-hint {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: #6b7ea3;
+  text-align: center;
+}
+
+/* ---- 模块2：存档大厅（登录后覆盖游戏界面） ---- */
+.lobby-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 15% 5%, rgba(74, 144, 217, 0.12) 0%, transparent 50%),
+    linear-gradient(165deg, #0f1320 0%, #182031 50%, #0b0f19 100%);
+}
+.lobby-screen.hidden { display: none; }
+.lobby-inner {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 34px 24px 48px;
+}
+.lobby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lobby-title {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 1px;
+  color: #eaf2ff;
+}
+.lobby-user { margin: 4px 0 0; font-size: 13px; color: #8fa3c8; }
+.lobby-user span { color: #9cc4ff; font-weight: 600; }
+.lobby-header-btns { display: flex; gap: 10px; }
+.lobby-ghost-btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c6d4ee;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.lobby-ghost-btn:hover {
+  border-color: var(--accent-color);
+  background: rgba(74, 144, 217, 0.12);
+  transform: translateY(-1px);
+}
+.lobby-logout:hover { border-color: #ff8a8a; background: rgba(255, 138, 138, 0.1); }
+.lobby-tip { margin: 20px 2px 16px; font-size: 13px; color: #7c8fb5; }
+.lobby-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 16px;
+}
+.save-card {
+  position: relative;
+  min-height: 148px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+}
+.save-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(74, 144, 217, 0.65);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), 0 0 22px rgba(74, 144, 217, 0.18);
+}
+.save-card-name {
+  margin: 0;
+  font-size: 18px;
+  color: #eaf2ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.save-card-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.save-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #9fb3d6;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.save-tag.done {
+  color: #ffd76e;
+  background: rgba(255, 215, 110, 0.1);
+  border-color: rgba(255, 215, 110, 0.35);
+}
+.save-tag.progress {
+  color: #9cc4ff;
+  background: rgba(74, 144, 217, 0.12);
+  border-color: rgba(74, 144, 217, 0.35);
+}
+.save-card-btn {
+  align-self: stretch;
+  padding: 9px 0;
+  border-radius: 9px;
+  border: 1px solid var(--accent-color);
+  background: var(--accent-color);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.15s;
+}
+.save-card-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+.save-card-new {
+  border-style: dashed;
+  border-color: rgba(74, 144, 217, 0.45);
+  background: rgba(74, 144, 217, 0.05);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.save-card-new:hover { border-color: var(--accent-color); }
+.save-card-new-icon { font-size: 34px; color: #7ea6dd; }
+.save-card-new-text { margin: 6px 0 0; font-size: 14px; color: #a9bddf; }
+
+/* ---- 排行榜弹窗（复用 modal 骨架，暗色适配） ---- */
+.leaderboard-list {
+  margin: 14px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  text-align: left;
+}
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lb-row.top1 { border-color: rgba(255, 215, 110, 0.5); background: rgba(255, 215, 110, 0.08); }
+.lb-row.top2 { border-color: rgba(200, 210, 225, 0.4); background: rgba(200, 210, 225, 0.06); }
+.lb-row.top3 { border-color: rgba(230, 150, 90, 0.4); background: rgba(230, 150, 90, 0.07); }
+.lb-rank { width: 34px; font-weight: 700; color: #ffd76e; text-align: center; }
+.lb-name { flex: 1; color: #dbe6fa; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-char { color: #8fa3c8; font-size: 12px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-time { color: #9cc4ff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lb-empty { padding: 22px 0; text-align: center; color: #7c8fb5; font-size: 13px; }
+
+/* ---- 修复：大厅弹窗（.modal-overlay 默认 z-index 200）被 .lobby-screen（z-index 800）盖住，
+   点"新建角色/排行榜"看似无反应。提到大厅之上、登录层（900）之下 ---- */
+#create-save-modal,
+#leaderboard-modal,
+#continue-modal {
+  z-index: 850;
+}
+
+/* 弹窗内错误提示（如角色名为空） */
+.modal-error {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  color: #e05a5a;
+}
+
+/* 头部云端按钮（保存并返回大厅 / 退出登录）：未登录时隐藏 */
+.header-btn.hidden {
+  display: none;
+}
+
+/* ---- 游戏内折叠菜单（右上角 ☰，点击展开下拉） ---- */
+.menu-wrap {
+  position: relative;
+}
+.menu-btn {
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 8px 14px;
+}
+.game-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 300;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(74, 144, 217, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.game-menu.hidden {
+  display: none;
+}
+.menu-item {
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-color);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.menu-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent-color);
+}
+
+/* ============ 移动端自适应（≤768px：手机 / 竖屏平板） ============ */
+@media (max-width: 768px) {
+  /* 页面容器：收窄内边距 */
+  .game-container {
+    padding: 18px 14px 40px;
+    gap: 16px;
+  }
+
+  /* 标题缩小，留出按钮空间 */
+  .game-title {
+    font-size: 1.35rem;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+  }
+
+  /* 按钮变小 */
+  .header-btn {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+  .header-controls {
+    gap: 6px;
+  }
+
+  /* 文字区与选项按钮：收紧内边距与行高 */
+  .text-area {
+    padding: 16px 14px;
+    min-height: 120px;
+    line-height: 1.7;
+  }
+  .choices-area button {
+    padding: 12px 14px;
+    font-size: 0.95rem;
+  }
+
+  /* 属性面板：卡片更紧凑（≤640px 已有"两列"规则，这里只减内边距） */
+  .attr-panel {
+    gap: 8px;
+  }
+  .attr-item {
+    padding: 10px 12px 12px;
+  }
+
+  /* 弹窗与登录框 */
+  .modal-box {
+    padding: 18px 16px;
+  }
+  .login-box {
+    padding: 30px 22px 26px;
+  }
+
+  /* 存档大厅：内边距收窄、卡片网格改小、按钮缩小 */
+  .lobby-inner {
+    padding: 20px 14px 36px;
+  }
+  .lobby-title {
+    font-size: 21px;
+  }
+  .lobby-ghost-btn {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .lobby-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+}
+
+/* 窄屏手机（≤480px）：属性面板固定两列，行动按钮全宽更易点按 */
+@media (max-width: 480px) {
+  .attr-panel {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .header-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
